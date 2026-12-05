@@ -2,7 +2,7 @@
 // คะแนนคงเหลือ "ไม่ได้" เก็บเป็นตัวเลขตายตัว แต่คำนวณจาก pointTransactions เสมอ
 // ดังนั้นหากแก้ประวัติการแลกแก้วหรือการใช้คะแนนด้านล่าง คะแนนทุกหน้าจะเปลี่ยนตามโดยอัตโนมัติ
 
-import { POINTS_PER_CUP } from '../utils/points';
+import { POINTS_PER_CUP, buildPointTransactions } from '../utils/points.js';
 
 export const initialUser = {
   id: 'CC-0001',
@@ -91,23 +91,4 @@ export const initialRedemptions = [
 ];
 
 // สร้างรายการคะแนนเข้า/ออกจากประวัติด้านบน เพื่อให้ข้อมูลสอดคล้องกันเสมอ
-export const initialPointTransactions = [
-  ...initialCupHistory.map((cup) => ({
-    id: `TXN-${cup.id}`,
-    type: 'earn',
-    label: `แลกแก้วสำเร็จ ${cup.quantity} ใบ`,
-    points: cup.pointsEarned,
-    date: cup.date,
-    time: cup.time,
-    refId: cup.id,
-  })),
-  ...initialRedemptions.map((redemption) => ({
-    id: `TXN-${redemption.id}`,
-    type: 'redeem',
-    label: redemption.rewardName,
-    points: redemption.pointsUsed,
-    date: redemption.date,
-    time: redemption.time,
-    refId: redemption.id,
-  })),
-].sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+export const initialPointTransactions = buildPointTransactions(initialCupHistory, initialRedemptions);

@@ -1,7 +1,17 @@
-import { CircleCheck, CupSoda, Gift } from 'lucide-react';
+import { CircleCheck, CloudUpload, CupSoda, Gift } from 'lucide-react';
 import { machines } from '../data/mockData';
 import { formatThaiDateTime } from '../utils/formatDate';
 import { formatPoints } from '../utils/points';
+
+/** รายการที่บันทึกในเครื่องแล้ว แต่ยังไม่ได้ส่งขึ้นฐานข้อมูล (ออฟไลน์) */
+function PendingBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-warning-light px-1.5 py-0.5 text-xs font-medium text-warning">
+      <CloudUpload className="size-3.5" aria-hidden="true" />
+      รอซิงค์
+    </span>
+  );
+}
 
 /**
  * แสดงรายการกิจกรรม 1 แถว
@@ -29,16 +39,21 @@ export default function ActivityItem({ kind, item }) {
         <p className="mt-0.5 text-xs text-muted">{formatThaiDateTime(item.date, item.time)}</p>
         {isCup ? (
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-            <span className="inline-flex items-center gap-1 font-medium text-success">
-              <CircleCheck className="size-3.5" aria-hidden="true" />
-              สำเร็จ
-            </span>
+            {item.pending ? (
+              <PendingBadge />
+            ) : (
+              <span className="inline-flex items-center gap-1 font-medium text-success">
+                <CircleCheck className="size-3.5" aria-hidden="true" />
+                สำเร็จ
+              </span>
+            )}
             <span aria-hidden="true">·</span>
             <span>{machines[item.machineId] ?? item.machineId}</span>
           </p>
         ) : (
-          <p className="mt-1">
+          <p className="mt-1 flex flex-wrap items-center gap-2">
             <span className="rounded-md bg-danger-light px-1.5 py-0.5 text-xs font-medium text-danger">ใช้คะแนน</span>
+            {item.pending && <PendingBadge />}
           </p>
         )}
       </div>

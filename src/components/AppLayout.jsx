@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import BottomNavigation from './BottomNavigation';
 import DecorBackground from './DecorBackground';
+import SyncStatus from './SyncStatus';
 
 export default function AppLayout() {
   const { pathname } = useLocation();
@@ -20,6 +21,7 @@ export default function AppLayout() {
           <Outlet />
         </div>
       </main>
+      <SyncStatus />
       <BottomNavigation />
     </>
   );

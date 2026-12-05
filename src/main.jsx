@@ -17,3 +17,10 @@ createRoot(document.getElementById('root')).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+// Service Worker: แคชหน้าเว็บไว้ให้เปิด/รีเฟรชได้แม้เน็ตหลุด (เฉพาะ production เพื่อไม่กวนตอนพัฒนา)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => console.warn('[sw] register failed:', err));
+  });
+}

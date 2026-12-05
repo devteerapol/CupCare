@@ -39,7 +39,9 @@ export default function Rewards() {
     setSelected(null);
     if (result.ok) {
       setCelebrations((count) => count + 1);
-      toast.success(`ใช้คะแนนสำเร็จ (จำลอง): ${reward.name}`);
+      toast.success(
+        `ใช้คะแนนสำเร็จ (จำลอง): ${reward.name}` + (result.queued ? ' — ออฟไลน์อยู่ จะบันทึกขึ้นระบบเมื่อกลับมาออนไลน์' : ''),
+      );
     } else if (result.reason === 'insufficient') {
       toast.error(`คะแนนของคุณไม่เพียงพอ ต้องการอีก ${formatPoints(result.shortfall)} คะแนน`);
     } else {

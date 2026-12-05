@@ -3,3 +3,5 @@ dist
 *.local
 
 CLAUDE.md
+
+.env

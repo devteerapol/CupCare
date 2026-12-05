@@ -130,7 +130,8 @@ export default function MyQr() {
       const after = getMemberTier(earnedBefore + pointsEarned).current;
       toast.success(
         `แลกแก้วสำเร็จ ${outcome.record.quantity} ใบ ได้รับ +${formatPoints(pointsEarned)} คะแนน` +
-          (after.id !== before.id ? ` และเลื่อนเป็นสมาชิกระดับ ${after.name}` : ''),
+          (after.id !== before.id ? ` และเลื่อนเป็นสมาชิกระดับ ${after.name}` : '') +
+          (outcome.queued ? ' (ออฟไลน์อยู่ เก็บไว้ในเครื่องแล้ว จะซิงค์อัตโนมัติ)' : ''),
       );
     });
   };

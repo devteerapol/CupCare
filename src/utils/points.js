@@ -22,3 +22,32 @@ export function nextId(prefix, items) {
   }, 0);
   return `${prefix}-${String(max + 1).padStart(3, '0')}`;
 }
+
+/**
+ * สร้างรายการคะแนนเข้า/ออกจากประวัติแลกแก้วและประวัติใช้คะแนน (เรียงล่าสุดก่อน)
+ * ใช้ทั้งกับข้อมูลตัวอย่างและข้อมูลจาก Server เพื่อให้คะแนนคำนวณจากที่เดียวกันเสมอ
+ */
+export function buildPointTransactions(cupHistory, redemptions) {
+  return [
+    ...cupHistory.map((cup) => ({
+      id: `TXN-${cup.id}`,
+      type: 'earn',
+      label: `แลกแก้วสำเร็จ ${cup.quantity} ใบ`,
+      points: cup.pointsEarned,
+      date: cup.date,
+      time: cup.time,
+      refId: cup.id,
+      pending: cup.pending,
+    })),
+    ...redemptions.map((redemption) => ({
+      id: `TXN-${redemption.id}`,
+      type: 'redeem',
+      label: redemption.rewardName,
+      points: redemption.pointsUsed,
+      date: redemption.date,
+      time: redemption.time,
+      refId: redemption.id,
+      pending: redemption.pending,
+    })),
+  ].sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+}

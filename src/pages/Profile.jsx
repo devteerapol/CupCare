@@ -35,11 +35,13 @@ export default function Profile() {
 
   const closeSheet = () => setOpenSheet(null);
 
-  const exitDemo = () => {
-    resetDemo();
+  const exitDemo = async () => {
+    const result = await resetDemo();
     setConfirmExit(false);
     navigate('/login', { replace: true });
-    toast.info('ออกจากโหมดทดลองแล้ว ข้อมูลตัวอย่างถูกรีเซ็ต');
+    if (result.ok) toast.info('ออกจากโหมดทดลองแล้ว ข้อมูลตัวอย่างถูกรีเซ็ต');
+    else if (result.reason === 'disabled') toast.info('ออกจากโหมดทดลองแล้ว (ข้อมูลในระบบยังอยู่ครบ)');
+    else toast.info('ออกจากโหมดทดลองแล้ว (ออฟไลน์อยู่ จึงไม่ได้รีเซ็ตข้อมูล)');
   };
 
   const sheets = {
