@@ -63,7 +63,7 @@ psql -h <IP LXC 102> -U cupcare -d cupcare -c 'select now();'
 
 ```bash
 mkdir -p /opt && cd /opt
-git clone https://github.com/poobesInthaweeroo/CupCare.git cupcare
+git clone https://github.com/devteerapol/CupCare.git cupcare
 cd /opt/cupcare
 cp .env.example .env
 nano .env      # แก้ PGHOST / PGUSER / PGPASSWORD ให้ตรงกับข้อ 0
