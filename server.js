@@ -4,6 +4,7 @@
 // - รับข้อมูลจากคิวในเบราว์เซอร์ (/api/sync) แบบไม่บันทึกซ้ำ (ON CONFLICT DO NOTHING)
 // - ยิง socket.io แจ้งทุกเครื่องให้โหลดข้อมูลใหม่ทันทีเมื่อมีข้อมูลเปลี่ยน
 import { createServer } from 'node:http';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ import cors from 'cors';
 import pg from 'pg';
 import { Server } from 'socket.io';
 import { POINTS_PER_CUP } from './src/utils/points.js';
-import { initialCupHistory, initialRedemptions, initialRewards, initialUser } from './src/data/mockData.js';
+import { initialCupHistory, initialRedemptions, initialRewards, initialUser, machines } from './src/data/mockData.js';
 
 // โหลดค่าจากไฟล์ .env (ถ้ามี) — ใช้ความสามารถในตัวของ Node.js 22 ไม่ต้องลง dotenv
 try {
@@ -88,6 +89,30 @@ CREATE TABLE IF NOT EXISTS redemptions (
   synced_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS redemptions_user_idx ON redemptions (user_id, occurred_at DESC);
+
+-- เครื่องรับแก้ว (ESP32): เก็บเฉพาะ hash ของรหัสประจำเครื่อง ไม่เก็บรหัสจริง
+CREATE TABLE IF NOT EXISTS machines (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  key_hash     TEXT,
+  active       BOOLEAN NOT NULL DEFAULT true,
+  last_seen_at TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- รายการใช้งานเครื่อง 1 ครั้ง: สแกน QR (verified) -> รับแก้วเสร็จ (completed) หรือยกเลิก (cancelled)
+-- token ใน QR ใช้ได้ครั้งเดียวต่อสมาชิก (UNIQUE user_id, token)
+CREATE TABLE IF NOT EXISTS machine_sessions (
+  id           TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token        TEXT NOT NULL,
+  machine_id   TEXT NOT NULL REFERENCES machines(id),
+  status       TEXT NOT NULL DEFAULT 'verified',
+  quantity     INTEGER,
+  verified_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at  TIMESTAMPTZ,
+  UNIQUE (user_id, token)
+);
 `;
 
 /** "2026-10-20" + "10:30" (เวลาไทย) -> timestamp สำหรับข้อมูลตั้งต้น */
@@ -129,6 +154,14 @@ async function initDatabase() {
       await seedHistory(client, u.id);
       console.log('[db] seeded demo user', u.id);
     }
+    const { rowCount: hasMachines } = await client.query('SELECT 1 FROM machines LIMIT 1');
+    if (!hasMachines) {
+      // ยังไม่มีรหัสประจำเครื่อง -> ตั้งด้วย `node scripts/machine-key.js <machineId>`
+      for (const [id, name] of Object.entries(machines)) {
+        await client.query('INSERT INTO machines (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, name]);
+      }
+      console.log('[db] seeded machines');
+    }
     const { rowCount: hasRewards } = await client.query('SELECT 1 FROM rewards LIMIT 1');
     if (!hasRewards) {
       for (const [i, r] of initialRewards.entries()) {
@@ -164,10 +197,12 @@ async function getUserState(userId, db = pool) {
          FROM rewards WHERE active ORDER BY sort_order, id`,
     ),
     db.query(
-      `SELECT id, session_id AS "sessionId", machine_id AS "machineId", quantity, points_earned AS "pointsEarned", status,
-              to_char(occurred_at AT TIME ZONE $2, 'YYYY-MM-DD') AS date,
-              to_char(occurred_at AT TIME ZONE $2, 'HH24:MI') AS time
-         FROM cup_returns WHERE user_id = $1 ORDER BY occurred_at DESC, id DESC`,
+      `SELECT c.id, c.session_id AS "sessionId", c.machine_id AS "machineId", m.name AS "machineName", c.quantity,
+              c.points_earned AS "pointsEarned", c.status,
+              to_char(c.occurred_at AT TIME ZONE $2, 'YYYY-MM-DD') AS date,
+              to_char(c.occurred_at AT TIME ZONE $2, 'HH24:MI') AS time
+         FROM cup_returns c LEFT JOIN machines m ON m.id = c.machine_id
+        WHERE c.user_id = $1 ORDER BY c.occurred_at DESC, c.id DESC`,
       [userId, APP_TZ],
     ),
     db.query(
@@ -342,6 +377,7 @@ api.post('/reset', async (req, res) => {
     await client.query('BEGIN');
     await client.query('DELETE FROM cup_returns WHERE user_id = $1', [userId]);
     await client.query('DELETE FROM redemptions WHERE user_id = $1', [userId]);
+    await client.query('DELETE FROM machine_sessions WHERE user_id = $1', [userId]);
     await seedHistory(client, userId);
     await client.query('COMMIT');
   } catch (err) {
@@ -353,6 +389,148 @@ api.post('/reset', async (req, res) => {
   notifyChanged(userId);
   res.json({ ok: true, state: await getUserState(userId) });
 });
+
+// ---------- Machine API (ESP32) ----------
+// ทุกคำขอต้องส่ง header X-Machine-Id และ X-Machine-Key (รหัสประจำเครื่องจาก scripts/machine-key.js)
+// ESP32 ส่งตรงเข้า IP ในวง LAN ได้ จึงใช้งานได้แม้เน็ตซิมหลุด
+const QR_RE = /^CUPCARE:v1:([A-Za-z0-9_-]{3,64}):([A-Z0-9]{6,16})$/;
+
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+
+function sameHash(a, b) {
+  const x = Buffer.from(a, 'hex');
+  const y = Buffer.from(b, 'hex');
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+async function requireMachine(req, res, next) {
+  const id = String(req.get('x-machine-id') ?? '');
+  const key = String(req.get('x-machine-key') ?? '');
+  if (!ID_RE.test(id) || key.length < 16) return res.status(401).json({ error: 'machine auth required' });
+  const { rows } = await pool.query(
+    'UPDATE machines SET last_seen_at = now() WHERE id = $1 AND active AND key_hash IS NOT NULL RETURNING id, name, key_hash',
+    [id],
+  );
+  if (!rows.length || !sameHash(rows[0].key_hash, sha256(key))) {
+    return res.status(401).json({ error: 'invalid machine credentials' });
+  }
+  req.machine = { id: rows[0].id, name: rows[0].name };
+  next();
+}
+
+/** แจ้งมือถือของสมาชิก (หน้า "แลกแก้ว") ว่าเครื่องทำอะไรกับ QR ของเขา */
+const notifySession = (userId, payload) => io.to(`user:${userId}`).emit('machine:session', payload);
+
+const machineApi = express.Router();
+machineApi.use(requireMachine);
+
+// เครื่องเปิดอยู่ (เรียกทุก 1 นาที) — ใช้ตรวจว่าเครื่องออนไลน์
+machineApi.post('/heartbeat', (req, res) => res.json({ ok: true, machine: req.machine, serverTime: new Date().toISOString() }));
+
+// 1) เครื่องสแกน QR บนมือถือ -> ยืนยันตัวตน
+machineApi.post('/scan', async (req, res) => {
+  const match = QR_RE.exec(String(req.body?.qr ?? '').trim());
+  if (!match) return res.status(400).json({ error: 'invalid qr', message: 'QR Code ไม่ใช่ของ CupCare' });
+  const [, userId, token] = match;
+
+  const { rows: users } = await pool.query('SELECT id, short_name FROM users WHERE id = $1', [userId]);
+  if (!users.length) return res.status(404).json({ error: 'unknown member', message: 'ไม่พบสมาชิก' });
+
+  const sessionId = `QR-${userId}-${token}`;
+  const inserted = await pool.query(
+    `INSERT INTO machine_sessions (id, user_id, token, machine_id) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (user_id, token) DO NOTHING RETURNING id`,
+    [sessionId, userId, token, req.machine.id],
+  );
+  if (!inserted.rowCount) {
+    // สแกนซ้ำ: เครื่องเดิมส่งซ้ำ (เช่น ไม่ได้รับคำตอบ) = ใช้ต่อได้ / นอกนั้นห้ามใช้ QR ซ้ำ
+    const { rows } = await pool.query('SELECT machine_id, status FROM machine_sessions WHERE id = $1', [sessionId]);
+    const prev = rows[0];
+    if (!prev || prev.status !== 'verified' || prev.machine_id !== req.machine.id) {
+      return res.status(409).json({ error: 'qr already used', message: 'QR Code นี้ใช้ไปแล้ว กรุณาสร้างใหม่' });
+    }
+  }
+  notifySession(userId, { token, sessionId, status: 'verified', machineId: req.machine.id, machineName: req.machine.name });
+  res.json({ ok: true, sessionId, member: { id: userId, shortName: users[0].short_name } });
+});
+
+// 2) รับแก้วเสร็จ -> บันทึกคะแนน (ส่งซ้ำด้วย sessionId เดิมได้ ไม่นับซ้ำ)
+machineApi.post('/complete', async (req, res) => {
+  const sessionId = String(req.body?.sessionId ?? '');
+  const quantity = Number(req.body?.quantity);
+  if (!/^QR-[A-Za-z0-9_-]{3,64}-[A-Z0-9]{6,16}$/.test(sessionId)) return res.status(400).json({ error: 'invalid sessionId' });
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CUPS_PER_SESSION) {
+    return res.status(400).json({ error: 'invalid quantity' });
+  }
+
+  const client = await pool.connect();
+  let result;
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      'SELECT user_id, token, status, quantity FROM machine_sessions WHERE id = $1 AND machine_id = $2 FOR UPDATE',
+      [sessionId, req.machine.id],
+    );
+    const session = rows[0];
+    if (!session) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'session not found' });
+    }
+    if (session.status === 'completed') {
+      await client.query('ROLLBACK');
+      return res.json({ ok: true, duplicate: true, quantity: session.quantity, points: session.quantity * POINTS_PER_CUP });
+    }
+    if (session.status !== 'verified') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: `session ${session.status}` });
+    }
+    const points = quantity * POINTS_PER_CUP;
+    const cupId = `CUP-${Date.now().toString(36).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`;
+    await client.query(
+      `INSERT INTO cup_returns (id, session_id, user_id, machine_id, quantity, points_earned, occurred_at)
+       VALUES ($1, $2, $3, $4, $5, $6, now()) ON CONFLICT DO NOTHING`,
+      [cupId, sessionId, session.user_id, req.machine.id, quantity, points],
+    );
+    await client.query(
+      `UPDATE machine_sessions SET status = 'completed', quantity = $2, finished_at = now() WHERE id = $1`,
+      [sessionId, quantity],
+    );
+    await client.query('COMMIT');
+    result = { session, points };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const { session, points } = result;
+  notifySession(session.user_id, {
+    token: session.token,
+    sessionId,
+    status: 'completed',
+    quantity,
+    pointsEarned: points,
+    machineId: req.machine.id,
+    machineName: req.machine.name,
+  });
+  notifyChanged(session.user_id);
+  res.json({ ok: true, duplicate: false, quantity, points });
+});
+
+// 3) ยกเลิก (หมดเวลาโดยไม่มีแก้ว / ผู้ใช้กดยกเลิกที่เครื่อง)
+machineApi.post('/cancel', async (req, res) => {
+  const sessionId = String(req.body?.sessionId ?? '');
+  const { rows } = await pool.query(
+    `UPDATE machine_sessions SET status = 'cancelled', finished_at = now()
+      WHERE id = $1 AND machine_id = $2 AND status = 'verified' RETURNING user_id, token`,
+    [sessionId, req.machine.id],
+  );
+  if (rows.length) notifySession(rows[0].user_id, { token: rows[0].token, sessionId, status: 'cancelled', machineId: req.machine.id });
+  res.json({ ok: true, cancelled: rows.length > 0 });
+});
+
+api.use('/machine', machineApi);
 
 api.use((_req, res) => res.status(404).json({ error: 'not found' }));
 app.use('/api', api);

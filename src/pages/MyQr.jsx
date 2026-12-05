@@ -106,7 +106,29 @@ function StepIndicator({ status }) {
 export default function MyQr() {
   const { user, pointSummary } = useApp();
   const toast = useToast();
-  const { status, qrValue, refCode, machineId, result, simulateScan, simulateReceive, reset } = useMachineSession();
+  // คะแนนที่ได้รับทั้งหมดล่าสุด ใช้คำนวณว่าเลื่อนระดับสมาชิกหรือไม่ตอนแลกแก้วสำเร็จ
+  const earnedRef = useRef(pointSummary.earned);
+  useEffect(() => {
+    earnedRef.current = pointSummary.earned;
+  }, [pointSummary.earned]);
+
+  // แจ้งผลเมื่อแลกแก้วสำเร็จ — ทั้งจากเครื่องจริง (ESP32) และจากแผงทดสอบ
+  const handleReceived = (outcome) => {
+    if (outcome.duplicate) return;
+    const { pointsEarned, quantity } = outcome.record;
+    // ค่า ref ยังเป็นคะแนนก่อนรายการนี้ (React ยังไม่ render ข้อมูลใหม่)
+    const earnedBefore = earnedRef.current;
+    const before = getMemberTier(earnedBefore).current;
+    const after = getMemberTier(earnedBefore + pointsEarned).current;
+    toast.success(
+      `แลกแก้วสำเร็จ ${quantity} ใบ ได้รับ +${formatPoints(pointsEarned)} คะแนน` +
+        (after.id !== before.id ? ` และเลื่อนเป็นสมาชิกระดับ ${after.name}` : '') +
+        (outcome.queued ? ' (ออฟไลน์อยู่ เก็บไว้ในเครื่องแล้ว จะซิงค์อัตโนมัติ)' : ''),
+    );
+  };
+
+  const { status, qrValue, refCode, machineId, machineName, simulated, result, simulateScan, simulateReceive, reset } =
+    useMachineSession({ onReceived: handleReceived });
   const [quantity, setQuantity] = useState(1);
   const resultRef = useRef(null);
 
@@ -121,20 +143,7 @@ export default function MyQr() {
   const StatusIcon = info.icon;
   const qrHidden = status === VERIFIED || status === RECEIVING || status === RECEIVED;
 
-  const handleReceive = () => {
-    const earnedBefore = pointSummary.earned;
-    simulateReceive(quantity, (outcome) => {
-      if (outcome.duplicate) return;
-      const { pointsEarned } = outcome.record;
-      const before = getMemberTier(earnedBefore).current;
-      const after = getMemberTier(earnedBefore + pointsEarned).current;
-      toast.success(
-        `แลกแก้วสำเร็จ ${outcome.record.quantity} ใบ ได้รับ +${formatPoints(pointsEarned)} คะแนน` +
-          (after.id !== before.id ? ` และเลื่อนเป็นสมาชิกระดับ ${after.name}` : '') +
-          (outcome.queued ? ' (ออฟไลน์อยู่ เก็บไว้ในเครื่องแล้ว จะซิงค์อัตโนมัติ)' : ''),
-      );
-    });
-  };
+  const handleReceive = () => simulateReceive(quantity);
 
   const startNew = () => {
     reset();
@@ -182,7 +191,10 @@ export default function MyQr() {
               </span>
               <div className="min-w-0">
                 <p className="font-display text-lg font-semibold text-primary-dark">ยืนยันตัวตนแล้ว</p>
-                <p className="text-xs text-muted">{machines[machineId]} (จำลอง) · ซ่อน QR Code ของรายการนี้แล้ว</p>
+                <p className="text-xs text-muted">
+                  {machineName ?? machines[machineId] ?? machineId}
+                  {simulated ? ' (จำลอง)' : ''} · ซ่อน QR Code ของรายการนี้แล้ว
+                </p>
               </div>
             </div>
           ) : (
@@ -239,87 +251,95 @@ export default function MyQr() {
 
         <StepIndicator status={status} />
 
-        <section
-          aria-labelledby="sim-title"
-          className="relative overflow-hidden rounded-3xl border-2 border-dashed border-amber-400/70 bg-white/80 p-4 pt-6 shadow-card"
-        >
-          <div
-            className="absolute inset-x-0 top-0 h-2 bg-[repeating-linear-gradient(-45deg,#f59e0b_0_10px,#334155_10px_20px)]"
-            aria-hidden="true"
-          />
-          <div className="flex items-start gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-amber-300 to-orange-500 text-white shadow-md">
-              <FlaskConical className="size-5" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h2 id="sim-title" className="font-display font-semibold text-warning">
-                แผงทดสอบ: จำลองฝั่งเครื่องรับแก้ว
-              </h2>
-              <p className="text-xs leading-relaxed text-muted">
-                ใช้แทนการทำงานของเครื่องจริงซึ่งยังไม่ได้เชื่อมต่อ ไม่มีการสื่อสารกับฮาร์ดแวร์ใด ๆ
+        {status === RECEIVED && result && (
+          <>
+            <div
+              ref={resultRef}
+              className="bg-hero shine relative scroll-mb-28 overflow-hidden rounded-3xl p-5 text-center text-white shadow-glow-lg"
+            >
+              <Sparkles className="pointer-events-none absolute left-5 top-4 size-5 text-yellow-200" aria-hidden="true" />
+              <Sparkles
+                className="pointer-events-none absolute right-6 top-8 size-4 text-white"
+                style={{ animationDelay: '-1s' }}
+                aria-hidden="true"
+              />
+              <p className="relative text-sm font-medium text-white/90">แลกแก้วสำเร็จ {result.quantity} ใบ</p>
+              <p className="relative animate-pop-in font-display text-5xl font-semibold drop-shadow-[0_2px_8px_rgb(0_0_0/0.25)]">
+                +{formatPoints(result.pointsEarned)}
+                <span className="ml-1.5 text-xl font-medium">คะแนน</span>
               </p>
+              <p className="relative mt-1 text-xs text-white/90">รายการนี้บันทึกแล้ว ไม่สามารถรับคะแนนซ้ำได้</p>
             </div>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {(status === WAITING || status === VERIFYING) && (
-              <Button icon={ScanLine} className="w-full" loading={status === VERIFYING} onClick={simulateScan}>
-                {status === VERIFYING ? 'กำลังตรวจสอบ…' : 'จำลอง: เครื่องสแกน QR Code สำเร็จ'}
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/history"
+                className="inline-flex min-h-12 flex-1 basis-32 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border-2 border-primary/15 bg-white/80 px-3 text-[15px] font-medium transition-all hover:border-primary/40 hover:bg-primary-light/60 active:scale-[0.97]"
+              >
+                <ClipboardList className="size-5" aria-hidden="true" />
+                ดูประวัติ
+              </Link>
+              <Button icon={RotateCcw} onClick={startNew} className="flex-[1.4] basis-40 whitespace-nowrap px-3">
+                เริ่มรายการใหม่
               </Button>
-            )}
+            </div>
+          </>
+        )}
 
-            {(status === VERIFIED || status === RECEIVING) && (
-              <>
-                <QuantityStepper
-                  label="จำนวนแก้วที่เครื่องรับ (จำลอง)"
-                  value={quantity}
-                  onChange={setQuantity}
-                  disabled={status === RECEIVING}
-                />
-                <Button icon={CupSoda} className="w-full" loading={status === RECEIVING} onClick={handleReceive}>
-                  {status === RECEIVING ? 'กำลังรับแก้ว…' : 'จำลอง: แลกแก้วสำเร็จ'}
-                </Button>
-                <Button variant="secondary" className="w-full" disabled={status === RECEIVING} onClick={cancelSession}>
-                  ยกเลิกรายการ
-                </Button>
-              </>
-            )}
+        {status !== RECEIVED && (
+          <section
+            aria-labelledby="sim-title"
+            className="relative overflow-hidden rounded-3xl border-2 border-dashed border-amber-400/70 bg-white/80 p-4 pt-6 shadow-card"
+          >
+            <div
+              className="absolute inset-x-0 top-0 h-2 bg-[repeating-linear-gradient(-45deg,#f59e0b_0_10px,#334155_10px_20px)]"
+              aria-hidden="true"
+            />
+            <div className="flex items-start gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-amber-300 to-orange-500 text-white shadow-md">
+                <FlaskConical className="size-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 id="sim-title" className="font-display font-semibold text-warning">
+                  แผงทดสอบ: จำลองฝั่งเครื่องรับแก้ว
+                </h2>
+                <p className="text-xs leading-relaxed text-muted">
+                  ใช้ทดสอบโดยไม่ต้องมีเครื่องจริง — ถ้าสแกนด้วยเครื่องจริง (ESP32) สถานะด้านบนจะเปลี่ยนเองอัตโนมัติ
+                </p>
+              </div>
+            </div>
 
-            {status === RECEIVED && result && (
-              <>
-                <div
-                  ref={resultRef}
-                  className="bg-hero shine relative scroll-mb-28 overflow-hidden rounded-3xl p-5 text-center text-white shadow-glow-lg"
-                >
-                  <Sparkles className="pointer-events-none absolute left-5 top-4 size-5 text-yellow-200" aria-hidden="true" />
-                  <Sparkles
-                    className="pointer-events-none absolute right-6 top-8 size-4 text-white"
-                    style={{ animationDelay: '-1s' }}
-                    aria-hidden="true"
+            <div className="mt-4 space-y-3">
+              {(status === WAITING || status === VERIFYING) && (
+                <Button icon={ScanLine} className="w-full" loading={status === VERIFYING} onClick={simulateScan}>
+                  {status === VERIFYING ? 'กำลังตรวจสอบ…' : 'จำลอง: เครื่องสแกน QR Code สำเร็จ'}
+                </Button>
+              )}
+
+              {status === VERIFIED && !simulated && (
+                <p className="rounded-2xl bg-primary-light px-3 py-2.5 text-sm text-primary-dark">
+                  รายการนี้ยืนยันตัวตนโดยเครื่องจริงแล้ว ใส่แก้วที่เครื่องได้เลย ระบบจะบันทึกคะแนนให้อัตโนมัติ
+                </p>
+              )}
+
+              {(status === VERIFIED || status === RECEIVING) && simulated && (
+                <>
+                  <QuantityStepper
+                    label="จำนวนแก้วที่เครื่องรับ (จำลอง)"
+                    value={quantity}
+                    onChange={setQuantity}
+                    disabled={status === RECEIVING}
                   />
-                  <p className="relative text-sm font-medium text-white/90">แลกแก้วสำเร็จ {result.quantity} ใบ</p>
-                  <p className="relative animate-pop-in font-display text-5xl font-semibold drop-shadow-[0_2px_8px_rgb(0_0_0/0.25)]">
-                    +{formatPoints(result.pointsEarned)}
-                    <span className="ml-1.5 text-xl font-medium">คะแนน</span>
-                  </p>
-                  <p className="relative mt-1 text-xs text-white/90">รายการนี้บันทึกแล้ว ไม่สามารถรับคะแนนซ้ำได้</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Link
-                    to="/history"
-                    className="inline-flex min-h-12 flex-1 basis-32 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border-2 border-primary/15 bg-white/80 px-3 text-[15px] font-medium transition-all hover:border-primary/40 hover:bg-primary-light/60 active:scale-[0.97]"
-                  >
-                    <ClipboardList className="size-5" aria-hidden="true" />
-                    ดูประวัติ
-                  </Link>
-                  <Button icon={RotateCcw} onClick={startNew} className="flex-[1.4] basis-40 whitespace-nowrap px-3">
-                    เริ่มรายการใหม่
+                  <Button icon={CupSoda} className="w-full" loading={status === RECEIVING} onClick={handleReceive}>
+                    {status === RECEIVING ? 'กำลังรับแก้ว…' : 'จำลอง: แลกแก้วสำเร็จ'}
                   </Button>
-                </div>
-              </>
-            )}
-          </div>
-        </section>
+                  <Button variant="secondary" className="w-full" disabled={status === RECEIVING} onClick={cancelSession}>
+                    ยกเลิกรายการ
+                  </Button>
+                </>
+              )}
+            </div>
+          </section>
+        )}
       </div>
     </>
   );

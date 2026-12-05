@@ -85,6 +85,8 @@ export function AppProvider({ children }) {
   const snapshotRef = useRef(snapshot);
   const queueRef = useRef(queue);
   const syncStateRef = useRef({ running: false, again: false });
+  // ผู้ฟังเหตุการณ์จากเครื่องรับแก้วจริง (หน้า "แลกแก้ว" สมัครฟังผ่าน onMachineEvent)
+  const machineListenersRef = useRef(new Set());
   const connectionRef = useRef(connection);
   useEffect(() => {
     connectionRef.current = connection;
@@ -180,6 +182,10 @@ export function AppProvider({ children }) {
     // socket หลุด/ต่อไม่ได้ ไม่ได้แปลว่าออฟไลน์เสมอไป -> ให้ผลของการเรียก HTTP (sync) เป็นตัวตัดสินสถานะ
     socket.on('disconnect', () => sync());
     socket.on('data:changed', () => sync()); // อีกเครื่องบันทึกข้อมูล -> โหลดใหม่
+    // เครื่องรับแก้ว (ESP32) สแกน QR / รับแก้วเสร็จ / ยกเลิก
+    socket.on('machine:session', (event) => {
+      machineListenersRef.current.forEach((listener) => listener(event));
+    });
 
     const onOnline = () => sync();
     const onOffline = () => setConnection('offline');
@@ -305,6 +311,13 @@ export function AppProvider({ children }) {
     }
   }, [updateQueue, applySnapshot]);
 
+  /** สมัครรับเหตุการณ์จากเครื่องรับแก้ว คืนฟังก์ชันยกเลิกการสมัคร */
+  const onMachineEvent = useCallback((listener) => {
+    const listeners = machineListenersRef.current;
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }, []);
+
   const value = useMemo(
     () => ({
       user: snapshot.user,
@@ -320,6 +333,7 @@ export function AppProvider({ children }) {
       redeemReward,
       resetDemo,
       sync,
+      onMachineEvent,
       syncStatus: {
         connection,
         syncing,
@@ -328,7 +342,7 @@ export function AppProvider({ children }) {
         pendingCount: queue.cups.length + queue.redemptions.length,
       },
     }),
-    [snapshot, merged, pointTransactions, pointSummary, memberTier, cupStats, recordCupReturn, redeemReward, resetDemo, sync, connection, syncing, lastSyncedAt, queue],
+    [snapshot, merged, pointTransactions, pointSummary, memberTier, cupStats, recordCupReturn, redeemReward, resetDemo, sync, onMachineEvent, connection, syncing, lastSyncedAt, queue],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

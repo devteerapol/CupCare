@@ -48,7 +48,7 @@ export default function ActivityItem({ kind, item }) {
               </span>
             )}
             <span aria-hidden="true">·</span>
-            <span>{machines[item.machineId] ?? item.machineId}</span>
+            <span>{item.machineName ?? machines[item.machineId] ?? item.machineId}</span>
           </p>
         ) : (
           <p className="mt-1 flex flex-wrap items-center gap-2">

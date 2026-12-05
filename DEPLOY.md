@@ -143,6 +143,17 @@ npm run build
 pm2 restart cupcare
 ```
 
+## เครื่องรับแก้ว (ESP32)
+
+หลังอัปเดตและ restart แล้ว ให้ออกรหัสประจำเครื่องบน LXC 100:
+
+```bash
+cd /opt/cupcare
+node scripts/machine-key.js CC-M01 "เครื่องหน้าโรงอาหาร"
+```
+
+ESP32 ส่งตรงเข้า `http://<IP LXC 100>:3000` ในวง LAN (ไม่ผ่าน Cloudflare) รายละเอียดอยู่ใน [esp32/README.md](esp32/README.md)
+
 ## การทำงานตอนเน็ตหลุด (Offline Queue & Auto-Sync)
 
 1. เปิดหน้าเว็บไว้ (หรือเคยเปิดมาแล้วครั้งหนึ่ง — Service Worker แคชหน้าเว็บไว้ให้รีเฟรชได้แม้ออฟไลน์)
