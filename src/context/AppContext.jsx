@@ -170,13 +170,15 @@ export function AppProvider({ children }) {
   useEffect(() => {
     window.localStorage.removeItem(LEGACY_KEY);
 
-    const socket = io({ transports: ['websocket', 'polling'], reconnectionDelayMax: 10000 });
+    // เริ่มด้วย HTTP long-polling แล้วอัปเกรดเป็น WebSocket เมื่อทำได้ (ค่าเริ่มต้นของ socket.io)
+    // ผ่าน proxy / Cloudflare ได้แน่นอนกว่าการบังคับ WebSocket อย่างเดียว
+    const socket = io({ reconnectionDelayMax: 10000 });
     socket.on('connect', () => {
       socket.emit('subscribe', USER_ID);
       sync(); // เพิ่งต่อได้ (หรือต่อกลับมาได้) -> ส่งคิวที่ค้างทันที
     });
-    socket.on('disconnect', () => setConnection('offline'));
-    socket.on('connect_error', () => setConnection('offline'));
+    // socket หลุด/ต่อไม่ได้ ไม่ได้แปลว่าออฟไลน์เสมอไป -> ให้ผลของการเรียก HTTP (sync) เป็นตัวตัดสินสถานะ
+    socket.on('disconnect', () => sync());
     socket.on('data:changed', () => sync()); // อีกเครื่องบันทึกข้อมูล -> โหลดใหม่
 
     const onOnline = () => sync();
