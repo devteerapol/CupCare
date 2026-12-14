@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ReBorn machine design</title>
+<meta name="claude:search" content="Internal system design for a 22 oz plastic drinking-cup reverse vending machine built on an ESP32 board with an expansion base. Shows a labelled cutaway of the cabinet, the power tree, a GPIO pin map, the sensing and accept/reject sequence, firmware states, the server API it talks to, a parts list with estimated prices and a build plan. Written in Thai.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;700&family=IBM+Plex+Sans+Thai:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1716);--ink:light-dark(#10201f,#e4f1ef);--mute:light-dark(#4d6563,#9fb9b6);
+--teal:light-dark(#0e5e5b,#5cc6bb);--field:light-dark(#d9efeb,#12302d);--line:light-dark(#c4dcd8,#24423f);
+--acc:light-dark(#d9482f,#ff7a5c);--card:light-dark(#f4faf9,#10221f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font-size:.92em}html{scroll-padding-top:72px}
+h1,h2,h3{font-family:Anuphan,"IBM Plex Sans Thai",sans-serif;line-height:1.15;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,50px);color:var(--ink)}
+h2{font-size:clamp(24px,3.2vw,32px);margin-top:0}
+h3{font-size:19px;margin-top:1.4em}
+p{max-width:70ch}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--field)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px;align-items:center;padding:40px 0 32px}
+.lead{font-size:18px;color:var(--ink)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+.facts div{background:var(--bg);border-radius:10px;padding:12px 14px}
+.facts b{display:block;font:700 22px/1.2 Anuphan,sans-serif;color:var(--teal)}
+.facts span{font-size:14px;color:var(--mute)}
+nav{position:sticky;top:0;z-index:5;background:var(--teal)}
+nav .scroll{display:flex;gap:4px;padding:6px 20px;max-width:1240px;margin:0 auto}
+nav a{color:light-dark(#fff,#06211f);text-decoration:none;padding:10px 12px;border-radius:8px;font-weight:600;font-size:15px;white-space:nowrap}
+nav a:hover,nav a:focus-visible{background:rgb(255 255 255/.18);outline:2px solid transparent}
+@media(max-width:900px){nav{position:static}}
+section{padding:48px 0;border-bottom:1px solid var(--line)}
+section.alt{background:var(--card)}
+svg{max-width:100%;height:auto;display:block}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:70ch}
+.cut text{font-size:12.5px;fill:currentColor}
+.cut .lbl{font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td code{background:var(--field);padding:1px 5px;border-radius:4px}
+.tag{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:99px;background:var(--field);color:var(--teal);font-weight:600;white-space:nowrap}
+.tag.new{background:var(--acc);color:#fff}
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;padding:14px 16px;background:var(--bg);border-radius:10px;border:1px solid var(--line)}
+.steps b{font-family:Anuphan,sans-serif;color:var(--teal);font-size:17px}
+.steps .bad b{color:var(--acc)}
+@media(max-width:640px){.steps li{grid-template-columns:1fr;gap:4px}}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.note{border-inline-start:4px solid var(--acc);background:var(--card);padding:12px 16px;border-radius:0 8px 8px 0;max-width:80ch}
+pre{background:light-dark(#0f2422,#060f0e);color:#dff3ef;padding:16px;border-radius:10px;font-size:13.5px;line-height:1.5}
+.copy{float:right;margin:-4px 0 6px;font:600 14px "IBM Plex Sans Thai",sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.copy:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.bar{display:grid;grid-template-columns:200px minmax(0,1fr) 90px;gap:10px;align-items:center;font-size:14px;padding:4px 0}
+.bar i{display:block;height:14px;border-radius:4px;background:var(--teal)}
+.bar.opt i{background:var(--line)}
+@media(max-width:640px){.bar{grid-template-columns:120px minmax(0,1fr) 70px}}
+.total{font:700 28px Anuphan,sans-serif;color:var(--teal)}
+.small{font-size:13.5px;color:var(--mute)}
+@media(max-width:860px){.hero,.two{grid-template-columns:1fr}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body><div class="wrap note"><b>เอกสารเก็บถาวร • แบบเดิมก่อนเปลี่ยนเป็นหยอดตรง</b> ดู <a href="wiring.html#p4">ระบบหยอดตรง R6 และ B1</a> และ <a href="gpio.csv">GPIO ล่าสุด</a> แทนแบบภายในและรายการอุปกรณ์เดิมด้านล่าง</div>
+<header>
+<div class="wrap hero">
+<div>
+<h1>ระบบภายในตู้ ReBorn รับคืนแก้วพลาสติก</h1>
+<p class="lead">สมาชิกยื่น QR จากแอป CupCare ให้ตู้สแกน แล้วหย่อนแก้วน้ำ 22 ออนซ์ (เอาฝาและหลอดออก) ทีละใบ ตู้ตรวจว่าเป็นแก้วพลาสติกเปล่าจริงด้วยเซนเซอร์ 3 ชนิด ใบที่ผ่านจะตกลงถัง ใบที่ไม่ผ่านจะถูกคืนให้ เมื่อจบรอบ ตู้ส่งจำนวนแก้วไปที่เซิร์ฟเวอร์ CupCare เพื่อให้แต้ม</p>
+<p>สมองของตู้คือบอร์ด <b>IOXESP32+</b> เสียบบน <b>BASE32</b> เลี้ยงไฟจาก PSU 24V ตัวเดียว ใช้ API ฝั่งเซิร์ฟเวอร์ที่มีอยู่แล้วใน repo ได้เกือบทั้งหมด</p>
+<div class="facts">
+<div><b>1 แก้ว = 1 แต้ม</b><span>ตามกติกาเดิมของ CupCare</span></div>
+<div><b>ช่อง Ø 110 มม.</b><span>พอดีแก้ว 22 ออนซ์ ปาก 95–98 มม.</span></div>
+<div><b>~7,100 บาท</b><span>อิเล็กทรอนิกส์เฟส 1 ไม่รวมตัวตู้ (+2,300 ถ้ามีชุดบด)</span></div>
+<div><b>ทำงานต่อได้ตอนเน็ตหลุด</b><span>เก็บผลไว้ใน NVS แล้วส่งซ้ำ</span></div>
+</div>
+</div>
+<figure>
+<svg class="cut" viewBox="0 0 690 620" role="img" aria-label="ภาพตัดด้านข้างของตู้ แสดงช่องหย่อนแก้ว ห้องตรวจ ชุดบด ถังเก็บ และกล่องควบคุม">
+<defs><pattern id="h" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="currentColor" stroke-width="2" opacity=".25"/></pattern></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<path d="M190 600V270L228 70Q234 44 262 44H470V600Z" fill="var(--bg)" stroke-width="2.5"/>
+<rect x="200" y="600" width="18" height="12"/><rect x="442" y="600" width="18" height="12"/>
+<line x1="190" y1="290" x2="470" y2="290" stroke-dasharray="4 4" opacity=".5"/>
+<line x1="225" y1="85" x2="213" y2="150" stroke="var(--teal)" stroke-width="8"/>
+<rect x="208" y="158" width="14" height="10" fill="var(--field)"/>
+<path d="M204 195H340V225H198.5Z" fill="var(--field)"/>
+<line x1="205" y1="186" x2="197" y2="234" stroke="var(--teal)" stroke-width="5" stroke-dasharray="2 4"/>
+<rect x="222" y="176" width="12" height="14" fill="var(--teal)" stroke="none"/>
+<line x1="228" y1="192" x2="228" y2="226" stroke="var(--teal)" stroke-width="4"/>
+<line x1="244" y1="188" x2="244" y2="232" stroke="var(--acc)" stroke-dasharray="3 3"/>
+<line x1="320" y1="188" x2="320" y2="232" stroke="var(--acc)" stroke-dasharray="3 3"/>
+<line x1="258" y1="225" x2="340" y2="225" stroke="var(--teal)" stroke-width="4"/>
+<rect x="268" y="229" width="16" height="9" fill="var(--field)"/>
+<rect x="292" y="229" width="28" height="7" fill="currentColor" opacity=".6"/>
+<rect x="336" y="229" width="12" height="12" fill="var(--teal)" stroke="none"/>
+<path d="M260 240L270 280M340 240L330 280"/>
+<rect x="260" y="280" width="80" height="50" rx="4"/>
+<circle cx="286" cy="305" r="12"/><circle cx="314" cy="305" r="12"/>
+<rect x="345" y="290" width="26" height="30" rx="3" fill="var(--field)"/>
+<rect x="240" y="380" width="200" height="205" rx="6"/>
+<rect x="242" y="500" width="196" height="83" fill="url(#h)" stroke="none"/>
+<rect x="390" y="358" width="18" height="10" fill="var(--field)"/>
+<line x1="399" y1="368" x2="399" y2="498" stroke="var(--acc)" stroke-dasharray="3 3"/>
+<rect x="350" y="62" width="105" height="70" rx="4" fill="var(--field)"/>
+<rect x="365" y="142" width="90" height="30" rx="3"/>
+<rect x="365" y="190" width="90" height="40" rx="3"/>
+<rect x="192" y="300" width="9" height="12" fill="currentColor"/>
+<circle cx="470" cy="252" r="8" fill="var(--acc)" stroke="none"/>
+<rect x="463" y="555" width="9" height="16" fill="currentColor"/>
+</g>
+<g stroke="currentColor" stroke-width=".8" opacity=".55" fill="none">
+<path d="M176 96L219 112M176 140L208 162M176 172L222 182M176 205L201 210M176 240L244 230M176 306L192 306M176 420L190 420"/>
+<path d="M494 97H455M494 157H455M494 210H455M494 252H478M494 272L330 232M494 312H371M494 363H408M494 470H440M494 563H472"/>
+</g>
+<g text-anchor="end" class="lbl">
+<text x="172" y="100">จอ HMI 7 นิ้ว</text>
+<text x="172" y="144">สแกนเนอร์ QR (GM65)</text>
+<text x="172" y="176">ประตูกั้น S1 (เซอร์โว)</text>
+<text x="172" y="209">วงไฟ LED WS2812</text>
+<text x="172" y="244">IR ทางเข้า (IR1)</text>
+<text x="172" y="310">สวิตช์ประตู</text>
+<text x="172" y="424">ประตูบริการ</text>
+</g>
+<g class="lbl">
+<text x="498" y="101">กล่องควบคุม</text><text x="498" y="117" opacity=".7">IOXESP32+ บน BASE32</text>
+<text x="498" y="161">บั๊ก 6V / 5V</text>
+<text x="498" y="214">PSU 24V 6.5A</text>
+<text x="498" y="256" fill="var(--acc)">ปุ่มหยุดฉุกเฉิน</text>
+<text x="498" y="286">ห้องตรวจ: IR2,</text><text x="498" y="301" opacity=".7">โลหะ, โหลดเซลล์, ฝาพับ S2</text>
+<text x="498" y="331">ชุดบด + มอเตอร์ 24V</text><text x="498" y="346" opacity=".7">(เฟส 2)</text>
+<text x="498" y="367">ToF วัดระดับถัง</text>
+<text x="498" y="474">ถังเก็บแก้ว</text>
+<text x="498" y="567">ปลั๊ก AC + ฟิวส์</text>
+</g>
+<text x="205" y="268" font-size="11" opacity=".7">← ด้านหน้า</text>
+</svg>
+<figcaption>ภาพตัดด้านข้าง แก้ววิ่งตามแนวนอนผ่านประตูกั้น S1 เข้าห้องตรวจ ถ้าผ่าน ฝาพับ S2 ที่เป็นพื้นห้องตรวจจะเปิดให้แก้วตกลงชุดบดแล้วลงถัง เส้นประสีส้มคือลำแสงเซนเซอร์</figcaption>
+</figure>
+</div>
+</header>
+
+<nav><div class="scroll">
+<a href="#flow">ลำดับการทำงาน</a><a href="#cup">ขนาดแก้ว 22 oz</a><a href="#power">ไฟเลี้ยง</a><a href="wiring.html">ผังจานหมุน</a><a href="#pins">ขา GPIO</a><a href="#wiring">การต่อสาย</a><a href="#firmware">เฟิร์มแวร์</a><a href="#server">เซิร์ฟเวอร์</a><a href="#bom">รายการอุปกรณ์</a><a href="#safety">ความปลอดภัย</a><a href="#plan">แผนสร้าง</a>
+</div></nav>
+
+<section id="flow" class="alt"><div class="wrap">
+<h2>หนึ่งรอบใช้งาน: สแกน หย่อน ตรวจ ให้แต้ม</h2>
+<p>ตู้ไม่ต้องรู้ว่าใครเป็นใคร ตู้แค่อ่าน QR แล้วถามเซิร์ฟเวอร์ ผลการตรวจแต่ละใบตัดสินที่ตู้ทันที แต้มคำนวณที่เซิร์ฟเวอร์ตอนจบรอบ</p>
+<ol class="steps">
+<li><b>รอผู้ใช้</b><span>จอแสดง "สแกน QR จากแอป CupCare" วงไฟหายใจสีเขียวอมฟ้า ประตูกั้น S1 ปิด</span></li>
+<li><b>สแกน QR</b><span>ผู้ใช้เปิดหน้า <code>/my-qr</code> ในแอป ยื่นให้ GM65 ตู้ส่ง <code>POST /api/machine/scan</code> ได้ <code>sessionId</code> กลับมา เซิร์ฟเวอร์ส่ง event <code>machine:session</code> ไปที่มือถือให้ขึ้นว่าเชื่อมต่อแล้ว</span></li>
+<li><b>พร้อมรับแก้ว</b><span>S1 เปิด วงไฟเขียว จอแสดงชื่อเครื่องและตัวนับ 0 ใบ</span></li>
+<li><b>หย่อนแก้ว</b><span>IR1 ถูกบัง แปลว่ามีของเข้า รอจนลำแสง IR1 ว่าง (มือออกแล้ว) จึงปิด S1</span></li>
+<li><b>ตรวจ</b><span>รอ 400 ms ให้แก้วนิ่งบนโหลดเซลล์ แล้วอ่าน 3 อย่าง: IR2 ต้องถูกบัง (มีของในห้องตรวจ) เซนเซอร์โลหะต้องไม่ทำงาน น้ำหนักต้องอยู่ในช่วง 8–25 กรัม</span></li>
+<li><b>รับ</b><span>S2 เปิด 600 ms ให้แก้วตกลง รอจน IR2 ว่าง นับ +1 เด้งเสียงสั้น จอเพิ่มตัวเลข (เฟส 2: เดินชุดบด 3 วินาที) แล้วกลับไปเปิด S1</span></li>
+<li class="bad"><b>ไม่รับ</b><span>เปิด S1 คืนของ วงไฟแดง จอบอกเหตุผล: "มีน้ำหรือน้ำแข็ง เทออกก่อน" (หนักเกิน) หรือ "ตู้รับเฉพาะแก้วพลาสติก" (เจอโลหะ) รอจน IR2 ว่างจึงพร้อมรับต่อ</span></li>
+<li><b>จบรอบ</b><span>กดปุ่ม "เสร็จสิ้น" หรือไม่มีแก้วใหม่ 15 วินาที ตู้บันทึกผลลง NVS ก่อน แล้วส่ง <code>POST /api/machine/complete</code> พร้อม <code>quantity</code> เซิร์ฟเวอร์ให้แต้มและแจ้งมือถือ ถ้าไม่หย่อนเลยภายใน 60 วินาที ส่ง <code>/cancel</code></span></li>
+</ol>
+<p class="small">เกณฑ์ 8–25 กรัมเป็นค่าตั้งต้น ต้องชั่งแก้วจริงที่ร้านใช้แล้วปรับใน config ดูหัวข้อถัดไป</p>
+</div></section>
+
+<section id="cup"><div class="wrap">
+<h2>ออกแบบรอบแก้ว 22 ออนซ์ ไม่ใช่ขวด</h2>
+<p>ทุกขนาดในตู้ตั้งจากแก้วใบนี้ ตัวเลขด้านล่างเป็นค่าทั่วไปของแก้ว PP/PET 22 ออนซ์ที่ร้านกาแฟและชานมในไทยใช้ ต่างกันได้ตามยี่ห้อ ให้วัดแก้วจริงของร้าน CP ALL ก่อนตัดเหล็ก</p>
+<div class="two">
+<figure>
+<svg viewBox="0 0 600 270" role="img" aria-label="แก้ว 22 ออนซ์ ปาก 98 มม. สูง 170 มม. ก้น 60 มม. เทียบกับช่องหย่อนขนาด 110 มม. และขวดน้ำ 66 มม." style="color:var(--ink)">
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<path d="M101 55H199L180 225H120Z" fill="var(--field)" stroke-width="2"/>
+<path d="M101 42H199M101 37V47M199 37V47"/>
+<path d="M120 242H180M120 237V247M180 237V247"/>
+<path d="M222 55V225M217 55H227M217 225H227"/>
+<circle cx="440" cy="140" r="55" stroke="var(--teal)" stroke-width="4"/>
+<circle cx="440" cy="140" r="49" stroke-dasharray="5 4" fill="var(--field)"/>
+<circle cx="440" cy="140" r="33" stroke="var(--acc)" stroke-dasharray="2 3"/>
+</g>
+<g font-size="12.5" fill="currentColor" text-anchor="middle">
+<text x="150" y="32">ปาก ~98 มม.</text>
+<text x="150" y="262">ก้น ~60 มม.</text>
+<text x="234" y="144" text-anchor="start">สูง ~150–175 มม.</text>
+<text x="150" y="145">แก้ว 22 oz</text><text x="150" y="161" opacity=".7">หนัก ~10–18 ก.</text>
+<text x="440" y="72" fill="var(--teal)" font-weight="600">ช่องหย่อน Ø 110</text>
+<text x="440" y="223">ปากแก้ว Ø 98 (เส้นประ)</text>
+<text x="440" y="143" fill="var(--acc)">ขวด Ø 66</text>
+</g>
+</svg>
+<figcaption>ช่อง 110 มม. เผื่อจากปากแก้ว 6 มม. ต่อข้าง มือคนเข้าได้แต่ไม่ถึงกลไก ขวดน้ำ 600 มล. (Ø ~66) ก็เข้าได้เหมือนกัน จึงต้องอาศัยน้ำหนักกับเซนเซอร์คัดออก</figcaption>
+</figure>
+<div>
+<table class="stack">
+<thead><tr><th>ส่วน</th><th>ขนาดที่ใช้</th></tr></thead>
+<tbody>
+<tr><td>ช่องหย่อน</td><td>วงกลม Ø 110 มม. ขอบยางกันบาด</td></tr>
+<tr><td>ทางเดินแก้ว</td><td>หน้าตัด 120 × 120 มม. ลาดลง 10° ให้แก้วไหลเข้าเอง ใส่ด้านก้นก่อน</td></tr>
+<tr><td>ห้องตรวจ</td><td>ยาว 200 มม. (แก้วยาวสุด 175 + เผื่อ) IR2 อยู่ห่าง IR1 180 มม.</td></tr>
+<tr><td>ฝาพับ S2</td><td>120 × 200 มม. อะคริลิก 3 มม. หนักน้อยเพื่อให้โหลดเซลล์อ่านแม่น</td></tr>
+<tr><td>เกณฑ์น้ำหนัก</td><td>8–25 ก. น้ำค้างก้นแก้วแค่ 30 มล. ก็หนักเกินแล้ว แก้วเต็ม ~650 ก.</td></tr>
+<tr><td>ฝา / หลอด</td><td>ฝาโดมเพิ่ม ~5 ก. ผ่านเกณฑ์ได้ ถ้าโครงการไม่รับฝา ให้ขึ้นข้อความบนจอขอให้ถอดก่อน</td></tr>
+</tbody></table>
+</div>
+</div>
+<h3>ถังเต็มเร็วแค่ไหน</h3>
+<p>แก้วที่ตกลงถังแบบไม่บดจะวางเกะกะ ไม่ซ้อนกัน กินที่ราวใบละ 0.5–0.7 ลิตร ถัง 160 ลิตร (60 × 40 × 70 ซม.) จะรับได้ประมาณ <b>250–300 ใบ</b> ถ้าตู้ตั้งในร้านที่ขายวันละหลายร้อยแก้ว ต้องเทถังทุกวัน ชุดบดในเฟส 2 ลดปริมาตรได้หลายเท่า ตัวเลขนี้เป็นการประมาณ ให้ลองเทแก้วจริงใส่ถังแล้วนับ แล้วตั้งค่าเตือนถังเต็มของ ToF ที่ 85%</p>
+</div></section>
+
+<section id="power"><div class="wrap">
+<h2>ไฟเลี้ยง: PSU 24V ตัวเดียว แตกเป็น 4 สาย</h2>
+<p>BASE32 รับไฟเข้า 7–25V และจ่าย 5V ได้ 2.1A ซึ่งพอสำหรับ ESP32 กับเซนเซอร์ แต่ไม่พอสำหรับเซอร์โว MG996R สองตัว (กระแสตอนกดค้างได้ถึงตัวละ ~2.5A) ถ้าดึงจากรางเดียวกัน ESP32 จะรีเซ็ตทุกครั้งที่เซอร์โวขยับ จึงแยกบั๊กให้เซอร์โวและจอ ส่วนมอเตอร์บดกิน 24V ตรงผ่านไดรเวอร์</p>
+<figure>
+<svg viewBox="0 0 760 310" role="img" aria-label="แผนผังไฟ: AC เข้า PSU 24V แล้วแยกไป BASE32, บั๊ก 6V, บั๊ก 5V, ไดรเวอร์มอเตอร์ และเซนเซอร์โลหะ" style="color:var(--ink)">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="135" width="74" height="40" rx="6"/>
+<rect x="110" y="135" width="96" height="40" rx="6"/>
+<rect x="232" y="125" width="96" height="60" rx="6" fill="var(--field)"/>
+<path d="M84 155H108M206 155H230M328 155H352" marker-end="url(#a)"/>
+<path d="M354 35V275"/>
+<path d="M354 35H376M354 90H376M354 145H376M354 200H376M354 255H376" marker-end="url(#a)"/>
+<rect x="378" y="17" width="160" height="36" rx="6" fill="var(--field)"/>
+<rect x="378" y="72" width="160" height="36" rx="6"/>
+<rect x="378" y="127" width="160" height="36" rx="6"/>
+<rect x="378" y="182" width="160" height="36" rx="6" stroke="var(--acc)"/>
+<rect x="378" y="237" width="160" height="36" rx="6"/>
+<path d="M538 35H566M538 90H566M538 145H566M538 200H566M538 255H566" marker-end="url(#a)"/>
+</g>
+<g font-size="12.5" fill="currentColor">
+<text x="47" y="159" text-anchor="middle">AC 220V</text>
+<text x="158" y="152" text-anchor="middle">สวิตช์ + ฟิวส์</text><text x="158" y="167" text-anchor="middle">2A</text>
+<text x="280" y="151" text-anchor="middle" font-weight="600">PSU 24V</text><text x="280" y="167" text-anchor="middle">6.5A (150W)</text>
+<text x="458" y="39" text-anchor="middle">BASE32 → 5V 2.1A</text>
+<text x="458" y="94" text-anchor="middle">บั๊ก XL4016 → 6V 5A</text>
+<text x="458" y="149" text-anchor="middle">บั๊ก XL4015 → 5V 3A</text>
+<text x="458" y="204" text-anchor="middle">E-stop + สวิตช์ประตู</text>
+<text x="458" y="259" text-anchor="middle">24V ตรง</text>
+<text x="570" y="32">IOXESP32+ (LDO 3.3V)</text><text x="570" y="47" opacity=".7">GM65, IR, HX711, ToF, PC817</text>
+<text x="570" y="94">เซอร์โว S1, S2</text>
+<text x="570" y="142">จอ HMI 7 นิ้ว</text><text x="570" y="157" opacity=".7">วงไฟ WS2812 24 ดวง</text>
+<text x="570" y="197">BTS7960 → มอเตอร์บด</text><text x="570" y="212" opacity=".7">ตัดไฟจริงเมื่อเปิดประตู</text>
+<text x="570" y="259">เซนเซอร์โลหะ LJ12A3</text>
+</g>
+</svg>
+<figcaption>กราวด์ (0V) ของทุกสายต้องต่อรวมกันที่จุดเดียวใกล้ PSU ไม่อย่างนั้นสัญญาณ PWM ของเซอร์โวและข้อมูลของ WS2812 จะเพี้ยน ส่วน E-stop กับสวิตช์ประตูตัดไฟ 24V ของมอเตอร์ทางฮาร์ดแวร์ ไม่พึ่งซอฟต์แวร์</figcaption>
+</figure>
+<h3>งบกระแส</h3>
+<div class="bar"><span>ESP32 + เซนเซอร์ (5V)</span><i style="width:18%"></i><span>~0.6A</span></div>
+<div class="bar"><span>เซอร์โว 2 ตัว (6V)</span><i style="width:60%"></i><span>สูงสุด 5A</span></div>
+<div class="bar"><span>จอ + LED (5V)</span><i style="width:30%"></i><span>~1.5A</span></div>
+<div class="bar opt"><span>มอเตอร์บด (24V, เฟส 2)</span><i style="width:72%"></i><span>~3–6A</span></div>
+<p class="small">ถ้าทำชุดบดด้วย ให้ขยับ PSU ขึ้นเป็น 24V 10A (LRS-250-24) เพราะมอเตอร์กินกระแสกระชากตอนออกตัว</p>
+</div></section>
+
+<section id="pins" class="alt"><div class="wrap">
+<h2>GPIO สำหรับตู้จานหมุน</h2><p><a href="wiring.html#p4">ผังแผ่นเลื่อน R3</a> ใช้ ORTECH JA001 รุ่น JK28HS32-0674 + 3A260 DRV8825 แทน MG996R ทั้งสองตัวของแบบเก่า ใช้ F4 ที่ 24 V ผ่านวงจรตัดกำลัง ยกเลิกราง 6 V ของเซอร์โว U2 อ่านลิมิตและควบคุม ENBL ตามหน้า 05</p>
+<p>FW = เฟิร์มแวร์ปัจจุบัน · DRV = จองชุดจาน แผ่นเลื่อน และ I²C · OPT = ทางเลือก ดู <a href="wiring.html">ผังสาย</a> ก่อนใช้งาน</p>
+<table class="stack">
+<thead><tr><th>GPIO</th><th>ต่อกับ</th><th>หมายเหตุ</th><th>สถานะ</th></tr></thead>
+<tbody id="pinrows"></tbody>
+</table>
+<p>อ้างอิง IOXESP32+ V2 รุ่น WROOM-32E เท่านั้น ขา 34–39 เป็นอินพุตและไม่มีตัวต้านทานดึงขึ้นภายใน</p>
+</div></section>
+
+<section id="wiring"><div class="wrap">
+<h2>การต่อสาย: จุดที่มักพัง</h2>
+<div class="two">
+<div>
+<h3>เซนเซอร์ 5V/24V เข้าขา 3.3V</h3>
+<p>ESP32 ทน 3.3V เท่านั้น เซนเซอร์โลหะ LJ12A3-4-Z/BX เลี้ยง 24V และเอาต์พุตเป็น NPN ให้ต่อผ่านออปโตคัปเปลอร์ PC817 ด้านขาออกดึงขึ้น 10k ไป 3.3V ส่วน IR แบบลำแสง (ตัวส่ง/ตัวรับแยก) เอาต์พุตเป็น open collector ให้ดึงขึ้น 10k ไป 3.3V ภายนอก เพราะขา 34–39 ไม่มี pull-up ในตัว</p>
+<h3>WS2812 ต้องยกระดับสัญญาณ</h3>
+<p>ไฟเลี้ยง 5V แต่ข้อมูล 3.3V มักใช้ได้บนโต๊ะแล้วพังในตู้ที่สายยาว ใส่ 74AHCT125 คั่น ต่อตัวต้านทาน 330Ω ที่สายข้อมูลและคาปาซิเตอร์ 1000µF คร่อมไฟ 5V ที่ปลายวงไฟ</p>
+</div>
+<div>
+<h3>โหลดเซลล์</h3>
+<p>ใช้โหลดเซลล์แบบคาน 1 กก. ยึดใต้ฝาพับ S2 ให้ฝาพับเป็นจานชั่ง ต่อ HX711 ด้วยสายสั้นที่สุด และวางห่างจากมอเตอร์ ตอนเริ่มทุกรอบให้สั่ง tare เพื่อตัดเศษน้ำที่ค้างบนฝา</p>
+<h3>ไดรเวอร์มอเตอร์ BTS7960</h3>
+<p>ยกเลิกชุดบดในแบบจานหมุน GPIO19/23 จองให้ CL57T ส่วน 36 ใช้กับ HOME และ 5 เป็น LED1</p>
+</div>
+</div>
+</div></section>
+
+<section id="firmware" class="alt"><div class="wrap">
+<h2>เฟิร์มแวร์: state machine ตัวเดียว ไม่ต่อ delay</h2>
+<p>ต่อยอดจาก <code>cupcare_machine.ino</code> เดิม (Arduino core 3.x, ArduinoJson 7, Preferences) โดยเปลี่ยนจาก "นับทุกครั้งที่ IR ถูกบัง" เป็น state machine ที่วนใน <code>loop()</code> ทุก 10 ms ทุกการรอใช้ <code>millis()</code> แทน <code>delay()</code> เพื่อให้สแกน QR, heartbeat และส่งคิวค้างทำงานต่อได้ระหว่างเซอร์โวขยับ</p>
+<div class="two">
+<div>
+<h3>สถานะ</h3>
+<table class="stack">
+<thead><tr><th>สถานะ</th><th>ออกเมื่อ</th></tr></thead>
+<tbody id="states"></tbody>
+</table>
+</div>
+<div>
+<h3>ไลบรารี</h3>
+<table class="stack">
+<thead><tr><th>งาน</th><th>ไลบรารี</th></tr></thead>
+<tbody id="libs"></tbody>
+</table>
+</div>
+</div>
+<h3>โครงหลักของ loop</h3>
+<button class="copy" id="cp">คัดลอก</button>
+<pre id="code">enum State { IDLE, READY, ENTERING, CHECKING, ACCEPTING, REJECTING, FINISHING, FAULT };
+State st = IDLE;  uint32_t t0;  int count = 0;
+
+void loop() {
+  pollQr();          // GM65: เจอ CUPCARE:v1:... ตอน IDLE -> POST /scan
+  pollNet();         // heartbeat 60 s + ส่งคิว NVS ค้างทุก 10 s
+  if (faultActive() &amp;&amp; st != FAULT) enter(FAULT);
+
+  switch (st) {
+    case READY:
+      if (ir1()) enter(ENTERING);
+      else if (doneBtn() || since(t0) &gt; 15000) enter(count ? FINISHING : IDLE);
+      break;
+    case ENTERING:                     // รอให้มือออกก่อนปิดประตู
+      if (!ir1()) { shutter(CLOSE); enter(CHECKING); }
+      break;
+    case CHECKING:
+      if (since(t0) &lt; 400) break;      // รอแก้วนิ่ง
+      { float g = scale.get_units(5);
+        if (!ir2())              enter(READY);          // ของไม่ถึงห้องตรวจ
+        else if (metal())        reject(R_METAL);
+        else if (g &gt; CFG.maxG)   reject(R_HEAVY);
+        else if (g &lt; CFG.minG)   reject(R_LIGHT);
+        else { trap(OPEN); enter(ACCEPTING); } }
+      break;
+    case ACCEPTING:
+      if (since(t0) &gt; 600 &amp;&amp; !ir2()) {
+        trap(CLOSE); count++; hmiCount(count); beep(); shutter(OPEN); enter(READY);
+      } else if (since(t0) &gt; 3000) enter(FAULT);      // แก้วค้างบนฝา
+      break;
+    case REJECTING:
+      if (!ir2() &amp;&amp; since(t0) &gt; 800) { scale.tare(); enter(READY); }
+      break;
+    case FINISHING:
+      queueToNvs(sessionId, count);    // บันทึกก่อนส่ง เหมือนของเดิม
+      postComplete(sessionId, count);
+      showSummary(count); count = 0; enter(IDLE);
+      break;
+    default: break;
+  }
+}</pre>
+<p class="small">เฟิร์มแวร์เดิมจบรอบอัตโนมัติเมื่อไม่มีแก้วใหม่ 8 วินาที รอบละใบตอนนี้ใช้เวลา ~3 วินาที แถมผู้ใช้ต้องหยิบแก้วใบถัดไป จึงเพิ่มเป็น 15 วินาทีและมีปุ่มเสร็จสิ้นให้กดจบเองได้</p>
+</div></section>
+
+<section id="server"><div class="wrap">
+<h2>เซิร์ฟเวอร์: ใช้ API เดิมได้เลย เพิ่ม 2 อย่าง</h2>
+<p>ตู้คุยกับ <code>cupdash :3000</code> ผ่าน HTTP ไปที่ IP ในวง LAN ของ LXC 100 โดยตรง ไม่ผ่าน Cloudflare จึงยังทำงานได้ตอนอินเทอร์เน็ตข้างนอกล่ม ทุกคำขอแนบ header <code>X-Machine-Id</code> และ <code>X-Machine-Key</code> ที่ออกด้วย <code>scripts/machine-key.js</code></p>
+<table class="stack">
+<thead><tr><th>Endpoint</th><th>ตู้เรียกเมื่อ</th><th>สถานะ</th></tr></thead>
+<tbody id="api"></tbody>
+</table>
+<h3>ข้อเสนอเพิ่มเติมสำหรับ API ของ cupdash</h3>
+<p><b>1. heartbeat ส่งสุขภาพตู้มาด้วย</b> เพิ่มคอลัมน์ <code>status</code>, <code>bin_level</code> (0–100) และ <code>fault</code> ในตาราง <code>machines</code> แล้วรับค่าเหล่านี้ใน <code>/api/machine/heartbeat</code> แอดมินจะเห็นว่าถังใกล้เต็มก่อนตู้หยุดรับ</p>
+<p><b>2. ตัวนับสดบนมือถือ</b> เพิ่ม <code>POST /api/machine/progress</code> รับ <code>{sessionId, quantity}</code> หลังรับแก้วแต่ละใบ แล้ว emit <code>machine:session</code> สถานะ <code>counting</code> ไปที่ห้อง <code>user:&lt;id&gt;</code> ฝั่งแอป <code>useMachineSession.js</code> รับ event นี้อยู่แล้ว แค่เพิ่มการแสดงผล ถ้าคำขอนี้หายก็ไม่เสียแต้ม เพราะยอดจริงมาจาก <code>/complete</code></p>
+<div class="note">ช่องโหว่เดิมยังอยู่: QR เป็นข้อความ <code>CUPCARE:v1:&lt;MemberID&gt;:&lt;token&gt;</code> ที่ใครก็ปลอมได้ ถ้าจะใช้งานจริง ควรให้เซิร์ฟเวอร์เป็นคนออก token ที่หมดอายุใน 2 นาทีพร้อมลายเซ็น HMAC ตามที่ <code>esp32/README.md</code> เสนอไว้ ฝั่งตู้ไม่ต้องแก้อะไร</div>
+</div></section>
+
+<section id="bom" class="alt"><div class="wrap">
+<h2>รายการอุปกรณ์: ประมาณ 7,100 บาทสำหรับเฟส 1</h2>
+<p class="small">ราคา IOXESP32+ (275 บาท) และ BASE32 (265 บาท) มาจากหน้า ArtronShop ตอนนี้ BASE32 สต็อกเป็น 0 ราคาอื่นเป็นค่าประมาณจากร้านอิเล็กทรอนิกส์ไทยทั่วไป</p>
+<table class="stack">
+<thead><tr><th>ส่วน</th><th>อุปกรณ์</th><th>จำนวน</th><th>ประมาณ (บาท)</th></tr></thead>
+<tbody id="bomrows"></tbody>
+</table>
+<p style="margin-top:16px">รวมเฟส 1 <span class="total" id="t1"></span> บาท · เพิ่มชุดบดเฟส 2 อีก <span class="total" id="t2"></span> บาท</p>
+</div></section>
+
+<section id="safety"><div class="wrap">
+<h2>ความปลอดภัย: มือคนต้องไม่โดนอะไรที่ขยับ</h2>
+<div class="two">
+<ul>
+<li><b>ประตู S1 ปิดเฉพาะตอน IR1 ว่าง</b> ถ้าระหว่างปิดมีอะไรบัง IR1 ให้เปิดกลับทันที และใช้เซอร์โวที่ตั้งแรงบิดไม่เกินที่จำเป็น</li>
+<li><b>ชุดบดอยู่ลึกกว่าระยะแขน</b> และมีห้องตรวจกับฝาพับ S2 คั่น ไม่มีทางที่มือจากช่องหย่อนจะถึงใบมีด</li>
+<li><b>สวิตช์ประตูบริการกับ E-stop ตัดไฟมอเตอร์ทางฮาร์ดแวร์</b> ต่ออนุกรมกับคอยล์รีเลย์ที่จ่ายไฟ 24V ให้ BTS7960 ซอฟต์แวร์ค้างก็ยังหยุด</li>
+</ul>
+<ul>
+<li><b>ตู้โลหะต่อสายดิน</b> ที่ขั้ว PE ของ PSU และปลั๊ก ใช้เต้ารับที่มีเบรกเกอร์กันดูด</li>
+<li><b>ฟิวส์แยกทุกสาย</b> AC 2A, 24V ไปมอเตอร์ 10A, 6V ไปเซอร์โว 5A</li>
+<li><b>ถาดรองน้ำใต้ห้องตรวจ</b> แก้วมักมีน้ำค้าง วางกล่องควบคุมไว้สูงกว่าทางเดินแก้วเสมอ</li>
+</ul>
+</div>
+</div></section>
+
+<section id="plan" class="alt"><div class="wrap">
+<h2>แผนสร้าง: ให้ได้แต้มจริงก่อน แล้วค่อยเพิ่มกลไก</h2>
+<ol class="steps">
+<li><b>เฟส 0 บนโต๊ะ</b><span>IOXESP32+ บน BASE32 + GM65 + IR1 + ปุ่ม ใช้เฟิร์มแวร์เดิมได้เลย ทดสอบสแกน QR แล้วแต้มเข้าแอปผ่าน LXC 100</span></li>
+<li><b>เฟส 1 ตรวจแก้ว</b><span>เพิ่ม IR2, โหลดเซลล์, เซนเซอร์โลหะ, เซอร์โว S1/S2 และ state machine ใหม่ ชั่งแก้วจริง 30 ใบ (เปล่า มีน้ำ มีน้ำแข็ง) เพื่อตั้งเกณฑ์น้ำหนัก</span></li>
+<li><b>เฟส 1.5 หน้าตู้</b><span>จอ HMI, วงไฟ, ToF วัดถัง, heartbeat แบบใหม่ และ endpoint <code>/progress</code></span></li>
+<li><b>เฟส 2 ชุดบด</b><span>มอเตอร์ 24V + BTS7960 + รีเลย์ตัดไฟ ทดสอบการติดและการหมุนกลับก่อนติดตั้งในตู้</span></li>
+<li><b>เฟส 3 ใช้งานจริง</b><span>QR แบบเซิร์ฟเวอร์ออก token + HMAC, OTA อัปเดตเฟิร์มแวร์, ระบบ login จริงแทนผู้ใช้เดโม</span></li>
+</ol>
+</div></section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tag=s=>s==='เดิม'?`<span class="tag">เดิม</span>`:`<span class="tag new">ใหม่</span>`;
+const pins=[[16,"QR · TX → RX2","IN · UART2 • 9600 / 8N1","FW"],[17,"QR · RX ← TX2","OUT · UART2 • ข้าม TX กับ RX","FW"],[27,"B1 · นับ / เต็ม","IN · Active LOW • ตรวจช่วงบัง","FW"],[26,"DONE · จบรายการ","IN · NO → GND • INPUT_PULLUP","FW"],[5,"LED1 · บนบอร์ด","OUT · SS • Active LOW • ไม่พ่วงโหลด","FW"],[4,"LED · แจ้งข้อผิดพลาด","OUT · ผ่าน R 1 kΩ → LED แดง → GND","FW"],[19,"CL57T · PUL","OUT · MISO • ผ่าน Q1 ไป PUL−","DRV"],[23,"CL57T · DIR","OUT · MOSI • ผ่าน Q2 ไป DIR−","DRV"],[34,"INDEX · ตำแหน่งช่อง","IN · ดึงขึ้นภายนอก • ตรวจขอบ","DRV"],[36,"HOME · จุดอ้างอิง","IN · VP • ดึงขึ้นภายนอก • อ่านวน","DRV"],[25,"แผ่นเลื่อน · STEP","OUT · 3A260 DRV8825 • 3.3 V","DRV"],[18,"แผ่นเลื่อน · DIR","OUT · SCK • 3A260 DRV8825 • 3.3 V","DRV"],[32,"HX711 · PD_SCK","OUT · ลอจิก 3.3 V","OPT"],[33,"HX711 · DOUT","IN · ลอจิก 3.3 V","OPT"],[13,"WS2812 · DIN","OUT · ผ่าน 74AHCT125 ที่ 5 V","OPT"],[14,"HMI · RX ← TX1","OUT · UART1 • กำหนดขาเอง","OPT"],[35,"HMI · TX → RX1","IN · UART1 • แปลงเป็น 3.3 V","OPT"],[21,"I²C · SDA","BUS · MCP23017","DRV"],[22,"I²C · SCL","BUS · ดึงขึ้นเฉพาะ 3.3 V","DRV"]];
+document.getElementById('pinrows').innerHTML=pins.map(p=>`<tr><td><b>${esc(p[0])}</b></td><td>${esc(p[1])}</td><td>${esc(p[2])}</td><td>${esc(p[3])}</td></tr>`).join('');
+
+const states=[
+['IDLE','สแกน QR ผ่าน และ /scan ตอบ 200'],
+['READY','IR1 ถูกบัง, กดเสร็จสิ้น หรือว่าง 15 วินาที'],
+['ENTERING','IR1 ว่าง (มือออกแล้ว)'],
+['CHECKING','ครบ 400 ms แล้วตัดสินรับหรือไม่รับ'],
+['ACCEPTING','IR2 ว่าง (แก้วตกแล้ว) หรือค้างเกิน 3 วินาที'],
+['REJECTING','ผู้ใช้หยิบของออก (IR2 ว่าง)'],
+['FINISHING','บันทึก NVS และส่ง /complete เสร็จ'],
+['FAULT','ถังเต็ม ประตูเปิด แก้วค้าง หรือมอเตอร์ติด จนกว่าจะแก้และรีเซ็ต']
+];
+document.getElementById('states').innerHTML=states.map(s=>`<tr><td><code>${esc(s[0])}</code></td><td>${esc(s[1])}</td></tr>`).join('');
+
+const libs=[
+['QR, HTTP, คิวค้าง','ของเดิม: HardwareSerial, HTTPClient, ArduinoJson 7, Preferences'],
+['ตาชั่ง','HX711 (bogde)'],
+['เซอร์โว','ESP32Servo'],
+['วงไฟ','Adafruit NeoPixel'],
+['วัดระดับถัง','VL53L1X (Pololu)'],
+['จอ','Nextion/TJC ส่งคำสั่งข้อความทาง Serial1'],
+['อัปเดตเฟิร์มแวร์','HTTPUpdate (OTA) เฟส 3']
+];
+document.getElementById('libs').innerHTML=libs.map(s=>`<tr><td>${esc(s[0])}</td><td>${esc(s[1])}</td></tr>`).join('');
+
+const api=[
+['POST /api/machine/scan','อ่าน QR ได้ ส่ง {qr} รับ sessionId','เดิม'],
+['POST /api/machine/complete','จบรอบ ส่ง {sessionId, quantity} ซ้ำได้ไม่ได้แต้มซ้ำ','เดิม'],
+['POST /api/machine/cancel','สแกนแล้วไม่หย่อนเลยใน 60 วินาที','เดิม'],
+['POST /api/machine/heartbeat','ทุก 60 วินาที + ส่ง bin_level, fault, status','ใหม่'],
+['POST /api/machine/progress','หลังรับแก้วแต่ละใบ ให้มือถือนับสด','ใหม่']
+];
+document.getElementById('api').innerHTML=api.map(a=>`<tr><td><code>${esc(a[0])}</code></td><td>${esc(a[1])}</td><td>${tag(a[2])}</td></tr>`).join('');
+
+const bom=[
+['สมอง','IOXESP32+ (ArtronShop)',1,275,1],
+['สมอง','BASE32 (ArtronShop)',1,265,1],
+['ไฟ','PSU Mean Well LRS-150-24 (24V 6.5A)',1,750,1],
+['ไฟ','บั๊ก XL4016 ตั้ง 6V (เซอร์โว)',1,150,1],
+['ไฟ','บั๊ก XL4015 ตั้ง 5V (จอ, LED)',1,120,1],
+['ไฟ','ปลั๊ก AC มีสวิตช์+ฟิวส์, ฟิวส์ใบมีด, เทอร์มินัล',1,350,1],
+['ระบุตัวตน','GM65 สแกนเนอร์ QR (มีอยู่แล้วในเฟิร์มแวร์เดิม)',1,650,1],
+['หน้าตู้','จอ TJC/Nextion 7 นิ้ว ระบบสัมผัส',1,2200,1],
+['หน้าตู้','วงไฟ WS2812 24 ดวง + 74AHCT125',1,200,1],
+['หน้าตู้','ปุ่มกดใหญ่ "เสร็จสิ้น" + บัซเซอร์',1,120,1],
+['ตรวจ','IR แบบลำแสง 5 มม. (ตัวส่ง+ตัวรับ)',2,150,1],
+['ตรวจ','เซนเซอร์โลหะ LJ12A3-4-Z/BX + PC817',1,170,1],
+['ตรวจ','โหลดเซลล์ 1 กก. + HX711',1,150,1],
+['กลไก','เซอร์โว MG996R',2,220,1],
+['ถัง','VL53L1X ToF',1,350,1],
+['ถัง','สวิตช์ประตู (micro switch)',1,40,1],
+['สาย','สายไฟ, ขั้วต่อ JST/XH, ท่อหด, PCB อเนกประสงค์',1,600,1],
+['ชุดบด','มอเตอร์เกียร์ 24V แรงบิดสูง + ใบบด',1,1800,2],
+['ชุดบด','BTS7960 43A',1,250,2],
+['ชุดบด','E-stop + รีเลย์ 24V 10A',1,250,2]
+];
+let t1=0,t2=0;
+document.getElementById('bomrows').innerHTML=bom.map(b=>{const s=b[2]*b[3];b[4]===1?t1+=s:t2+=s;return `<tr><td>${esc(b[0])}${b[4]===2?' <span class="tag">เฟส 2</span>':''}</td><td>${esc(b[1])}</td><td>${b[2]}</td><td>${s.toLocaleString('th-TH')}</td></tr>`}).join('');
+document.getElementById('t1').textContent=t1.toLocaleString('th-TH');
+document.getElementById('t2').textContent=t2.toLocaleString('th-TH');
+
+document.getElementById('cp').addEventListener('click',async e=>{try{await navigator.clipboard.writeText(document.getElementById('code').textContent);e.target.textContent='คัดลอกแล้ว'}catch(_){e.target.textContent='คัดลอกไม่ได้'}});
+}
+</script>
+</body>
+</html>
