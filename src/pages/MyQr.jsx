@@ -184,7 +184,7 @@ export default function MyQr() {
           <span className="pointer-events-none absolute -left-10 -top-10 size-32 rounded-full bg-sky-100/60 blur-xl" aria-hidden="true" />
           <span className="pointer-events-none absolute -bottom-12 -right-10 size-36 rounded-full bg-amber-100/60 blur-xl" aria-hidden="true" />
 
-          {!qrValue ? <p>กำลังขอ QR จากระบบ หากยังไม่ขึ้นให้ตรวจเครือข่ายแล้วกดสร้างใหม่</p> : qrHidden ? (
+          {!qrValue ? <p className="relative text-center text-sm text-muted">ยังสร้าง QR Code ไม่ได้ กรุณาเชื่อมต่ออินเทอร์เน็ตสักครั้งเพื่อโหลดข้อมูลบัญชี หลังจากนั้นสร้าง QR ได้แม้ไม่มีเน็ต</p> : qrHidden ? (
             // หลังยืนยันตัวตนแล้ว ซ่อน QR ของรายการนี้ (กันสแกนซ้ำ) และหดการ์ดลง ให้ขั้นตอนถัดไปอยู่ในจอโดยไม่ต้องเลื่อน
             <div className="relative flex animate-fade-in items-center gap-4">
               <span className="grid size-14 shrink-0 animate-pop-in place-items-center rounded-full bg-linear-to-br from-emerald-400 to-teal-600 text-white shadow-glow">
@@ -245,7 +245,7 @@ export default function MyQr() {
 
           {!qrHidden && (
             <p className="relative mt-3 text-center text-xs leading-relaxed text-muted">
-              เพิ่มความสว่างหน้าจอเพื่อให้เครื่องสแกนได้ง่ายขึ้น · QR มีอายุ 3 นาที ก่อนสแกน
+              เพิ่มความสว่างหน้าจอเพื่อให้เครื่องสแกนได้ง่ายขึ้น · QR เปลี่ยนใหม่เองทุก 2 นาทีครึ่ง ใช้ได้แม้ไม่มีเน็ต
             </p>
           )}
         </section>

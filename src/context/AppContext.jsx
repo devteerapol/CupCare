@@ -13,9 +13,42 @@ export function useApp() {
   return useContext(AppContext);
 }
 
-// Never display a previous member's cache until cookie ownership has been checked.
+// ข้อมูลสมาชิกชุดล่าสุดที่โหลดสำเร็จ — ใช้แสดงแบบอ่านอย่างเดียวเมื่อติดต่อ Server ไม่ได้ (เน็ตหลุด / Server ดับ)
+const STATE_CACHE_KEY = 'cupcare-state-v1';
+
+function saveStateCache(state) {
+  if (DEMO) return;
+  try { localStorage.setItem(STATE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), state })) } catch { /* เต็ม/ถูกปิด: ข้ามไป */ }
+}
+
+function loadStateCache() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(STATE_CACHE_KEY));
+    return cached?.state?.user?.id && Number.isFinite(cached.savedAt) ? cached : null;
+  } catch { return null }
+}
+
+function clearStateCache() {
+  try { localStorage.removeItem(STATE_CACHE_KEY) } catch { /* ignore */ }
+}
+
+/** ส่วนต่างนาฬิกาเครื่องกับ Server (ms) ณ ตอนได้ข้อมูล — QR ที่สร้างในมือถือใช้เวลาของ Server แม้ออฟไลน์ */
+function stampClock(state) {
+  if (!state || !Number.isFinite(state.serverTime)) return state;
+  const { serverTime, ...rest } = state;
+  return { ...rest, clockOffset: serverTime - Date.now() };
+}
+
+/** ติดต่อ Server ไม่ได้ (ไม่ใช่ Server ปฏิเสธ): เน็ตหลุด, หมดเวลา, ถูก redirect หรือ Server/ฐานข้อมูลขัดข้อง */
+function isUnreachable(e) {
+  return !(e instanceof ApiError) || e.status >= 500;
+}
+
+// ตรวจคุกกี้กับ Server ก่อนทุกครั้ง: Server ตอบว่าไม่ได้เข้าสู่ระบบ (401) -> ลบข้อมูลที่จำไว้ทันที
+// ใช้ข้อมูลที่จำไว้เฉพาะตอนติดต่อ Server ไม่ได้ และแสดงว่าเป็นข้อมูลเมื่อไร
 export function AppProvider({ children }) {
   const [member, setMember] = useState(undefined);
+  const [cachedAt, setCachedAt] = useState(null);
   const {pathname} = useLocation();
   useEffect(() => {
     let active = true;
@@ -25,19 +58,26 @@ export function AppProvider({ children }) {
         return {user:data.initialUser, cupHistory:data.initialCupHistory, redemptions:data.initialRedemptions,
           rewards:data.initialRewards,policy:{pointsPerCup:1,silver:20,gold:50}};
       }
-      return fetchState();
+      const state = stampClock(await fetchState());
+      saveStateCache(state);
+      return state;
     }
     bootstrap().then(s => {if(active)setMember(s)}).catch(e => {
-      if(active)setMember(e.status===401 ? null : false);
+      if(!active)return;
+      if(e.status===401){clearStateCache();setMember(null);return}
+      const cached = isUnreachable(e) ? loadStateCache() : null;
+      if(cached){setCachedAt(cached.savedAt);setMember(cached.state)}
+      else setMember(false);
     });
     return ()=>{active=false};
   },[]);
-  const end = useCallback(()=>setMember(null),[]);
+  const end = useCallback(()=>{clearStateCache();setCachedAt(null);setMember(null)},[]);
+  const login = useCallback(fresh=>{const s=stampClock(fresh);saveStateCache(s);setCachedAt(null);setMember(s)},[]);
   if (member === undefined) return <main className="p-8 text-center">กำลังตรวจสอบบัญชี…</main>;
   if (member === false) return <main className="p-8 text-center">ติดต่อระบบสมาชิกไม่ได้ <button onClick={()=>location.reload()}>ลองอีกครั้ง</button></main>;
-  if (!member) return <Login onLogin={setMember}/>;
+  if (!member) return <Login onLogin={login}/>;
   if(pathname==='/login') return <Navigate to="/" replace/>;
-  return <MemberProvider key={member.user.id} initial={member} end={end}>{children}</MemberProvider>;
+  return <MemberProvider key={member.user.id} initial={member} cachedAt={cachedAt} end={end}>{children}</MemberProvider>;
 }
 
 function readQueue(key) {
@@ -46,14 +86,15 @@ function readQueue(key) {
   return list;
 }
 
-function MemberProvider({initial,end,children}){
+function MemberProvider({initial,cachedAt,end,children}){
   const toast=useToast();
   const uid=initial.user.id;
   const key='cupcare-pending-v2:'+uid;
   const [snapshot,setSnapshot]=useState(initial);
-  const [connection,setConnection]=useState('online');
+  // เปิดจากข้อมูลที่จำไว้ = ยังติดต่อ Server ไม่ได้ -> เริ่มเป็นออฟไลน์ และใช้เวลาที่บันทึกไว้เป็น "ข้อมูลล่าสุด"
+  const [connection,setConnection]=useState(cachedAt?'offline':'online');
   const [syncing,setSyncing]=useState(false);
-  const [lastSyncedAt,setLast]=useState(Date.now);
+  const [lastSyncedAt,setLast]=useState(()=>cachedAt??Date.now());
   const [queue,setQueue]=useState(()=>{try{return readQueue(key)}catch{return null}});
   const listeners=useRef(new Set());
   const control=useRef({running:false,again:false});
@@ -62,9 +103,11 @@ function MemberProvider({initial,end,children}){
     listeners.current.add(fn);
     return ()=>listeners.current.delete(fn);
   },[]);
-  const apply=useCallback(next=>{
+  const apply=useCallback(fresh=>{
     if(!alive.current)return;
+    const next=stampClock(fresh);
     if(next?.user?.id!==uid){end();return}
+    saveStateCache(next);
     setSnapshot(next);
     setLast(Date.now());
     setConnection('online');
@@ -144,7 +187,8 @@ function MemberProvider({initial,end,children}){
     };
   },[sync,key,end]);
 
-  const {user,policy,rewards,cupHistory}=snapshot;
+  const {user,policy,rewards,cupHistory,qrKey}=snapshot;
+  const clockOffset=snapshot.clockOffset??0;
   const redemptions=useMemo(()=>{
     const ids=new Set(snapshot.redemptions.map(r=>r.id));
     return [...(queue||[]).filter(r=>!ids.has(r.id)).map(r=>({...r,pending:true})),...snapshot.redemptions];
@@ -187,7 +231,7 @@ function MemberProvider({initial,end,children}){
     end();
   }
   return <AppContext.Provider value={{user,rewards,cupHistory,redemptions,pointTransactions,points:pointSummary.balance,
-    pointSummary,memberTier,cupStats,recordCupReturn,redeemReward,logout,sync,onMachineEvent,policy,
+    pointSummary,memberTier,cupStats,recordCupReturn,redeemReward,logout,sync,onMachineEvent,policy,qrKey,clockOffset,
     syncStatus:{connection,syncing,loaded:true,lastSyncedAt,pendingCount:queue?.length||0}}}>
     {queue===null&&<p role="alert">อ่านคิวไม่ได้ ระบบระงับการใช้คะแนน กรุณาตรวจพื้นที่เก็บข้อมูล</p>}
     {children}
