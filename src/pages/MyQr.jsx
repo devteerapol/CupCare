@@ -1,3 +1,4 @@
+import {DEMO} from '../lib/api';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
@@ -104,7 +105,7 @@ function StepIndicator({ status }) {
 }
 
 export default function MyQr() {
-  const { user, pointSummary } = useApp();
+  const { user, policy, pointSummary } = useApp();
   const toast = useToast();
   // คะแนนที่ได้รับทั้งหมดล่าสุด ใช้คำนวณว่าเลื่อนระดับสมาชิกหรือไม่ตอนแลกแก้วสำเร็จ
   const earnedRef = useRef(pointSummary.earned);
@@ -118,8 +119,8 @@ export default function MyQr() {
     const { pointsEarned, quantity } = outcome.record;
     // ค่า ref ยังเป็นคะแนนก่อนรายการนี้ (React ยังไม่ render ข้อมูลใหม่)
     const earnedBefore = earnedRef.current;
-    const before = getMemberTier(earnedBefore).current;
-    const after = getMemberTier(earnedBefore + pointsEarned).current;
+    const before = getMemberTier(earnedBefore,policy).current;
+    const after = getMemberTier(earnedBefore + pointsEarned,policy).current;
     toast.success(
       `แลกแก้วสำเร็จ ${quantity} ใบ ได้รับ +${formatPoints(pointsEarned)} คะแนน` +
         (after.id !== before.id ? ` และเลื่อนเป็นสมาชิกระดับ ${after.name}` : '') +
@@ -183,7 +184,7 @@ export default function MyQr() {
           <span className="pointer-events-none absolute -left-10 -top-10 size-32 rounded-full bg-sky-100/60 blur-xl" aria-hidden="true" />
           <span className="pointer-events-none absolute -bottom-12 -right-10 size-36 rounded-full bg-amber-100/60 blur-xl" aria-hidden="true" />
 
-          {qrHidden ? (
+          {!qrValue ? <p>กำลังขอ QR จากระบบ หากยังไม่ขึ้นให้ตรวจเครือข่ายแล้วกดสร้างใหม่</p> : qrHidden ? (
             // หลังยืนยันตัวตนแล้ว ซ่อน QR ของรายการนี้ (กันสแกนซ้ำ) และหดการ์ดลง ให้ขั้นตอนถัดไปอยู่ในจอโดยไม่ต้องเลื่อน
             <div className="relative flex animate-fade-in items-center gap-4">
               <span className="grid size-14 shrink-0 animate-pop-in place-items-center rounded-full bg-linear-to-br from-emerald-400 to-teal-600 text-white shadow-glow">
@@ -244,7 +245,7 @@ export default function MyQr() {
 
           {!qrHidden && (
             <p className="relative mt-3 text-center text-xs leading-relaxed text-muted">
-              เพิ่มความสว่างหน้าจอเพื่อให้เครื่องสแกนได้ง่ายขึ้น · QR Code เปลี่ยนใหม่ทุกครั้งที่เริ่มรายการ
+              เพิ่มความสว่างหน้าจอเพื่อให้เครื่องสแกนได้ง่ายขึ้น · QR มีอายุ 3 นาที ก่อนสแกน
             </p>
           )}
         </section>
@@ -285,7 +286,7 @@ export default function MyQr() {
           </>
         )}
 
-        {status !== RECEIVED && (
+        {DEMO && status !== RECEIVED && (
           <section
             aria-labelledby="sim-title"
             className="relative overflow-hidden rounded-3xl border-2 border-dashed border-amber-400/70 bg-white/80 p-4 pt-6 shadow-card"

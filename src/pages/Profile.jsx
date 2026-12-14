@@ -1,13 +1,12 @@
+import {formatPoints} from '../utils/points';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ChevronRight, CupSoda, Info, LogOut, Star, UserRound, UserRoundPen } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { useToast } from '../context/ToastContext';
 import DemoBadge from '../components/DemoBadge';
 import TierBadge from '../components/TierBadge';
 import Modal from '../components/Modal';
 import Button from '../components/Button';
-import { POINTS_PER_CUP, formatPoints } from '../utils/points';
 import { formatThaiDate } from '../utils/formatDate';
 
 // QR Code และประวัติการใช้คะแนน ไม่อยู่ในเมนูนี้ เพราะเข้าได้จากเมนูหลักด้านล่าง (แลกแก้ว / ประวัติ)
@@ -27,27 +26,17 @@ function InfoRow({ label, value }) {
 }
 
 export default function Profile() {
-  const { user, points, memberTier, resetDemo } = useApp();
-  const toast = useToast();
-  const navigate = useNavigate();
+  const { user, points, memberTier, logout,policy } = useApp();
+
   const [openSheet, setOpenSheet] = useState(null);
   const [confirmExit, setConfirmExit] = useState(false);
 
   const closeSheet = () => setOpenSheet(null);
 
-  const exitDemo = async () => {
-    const result = await resetDemo();
-    setConfirmExit(false);
-    navigate('/login', { replace: true });
-    if (result.ok) toast.info('ออกจากโหมดทดลองแล้ว ข้อมูลตัวอย่างถูกรีเซ็ต');
-    else if (result.reason === 'disabled') toast.info('ออกจากโหมดทดลองแล้ว (ข้อมูลในระบบยังอยู่ครบ)');
-    else toast.info('ออกจากโหมดทดลองแล้ว (ออฟไลน์อยู่ จึงไม่ได้รีเซ็ตข้อมูล)');
-  };
-
   const sheets = {
     personal: {
       title: 'ข้อมูลส่วนตัว',
-      description: 'ข้อมูลผู้ใช้ตัวอย่าง ไม่ใช่ข้อมูลบุคคลจริง',
+      description: 'ข้อมูลสมาชิก CupCare',
       body: (
         <dl className="divide-y divide-line">
           <InfoRow label="ชื่อ" value={user.name} />
@@ -61,14 +50,14 @@ export default function Profile() {
     },
     earn: {
       title: 'วิธีการรับคะแนน',
-      description: 'เงื่อนไขตัวอย่างสำหรับต้นแบบ',
+      description: 'วิธีรับคะแนนจากตู้',
       body: (
         <ol className="space-y-3">
           {[
             'กดปุ่ม “แลกแก้ว” ตรงกลางเมนูด้านล่าง',
             'แสดง QR Code ให้เครื่องรับแก้ว CupCare สแกนเพื่อยืนยันตัวตน',
             'เมื่อยืนยันตัวตนสำเร็จ ใส่แก้วพลาสติกทีละใบตามคำแนะนำบนหน้าจอเครื่อง',
-            `เมื่อแลกแก้วสำเร็จ จะได้รับ ${POINTS_PER_CUP} คะแนนต่อแก้ว 1 ใบ`,
+            `เมื่อแลกแก้วสำเร็จ จะได้รับ ${policy.pointsPerCup} คะแนนต่อแก้ว 1 ใบ`,
             'นำคะแนนสะสมไปใช้รับสิทธิประโยชน์ในหน้า “ใช้คะแนน”',
           ].map((step, index) => (
             <li key={step} className="flex gap-3">
@@ -95,8 +84,7 @@ export default function Profile() {
             Plastic Cup Receiving Machine Using Artificial Intelligence to Provide User Services)
           </p>
           <p className="rounded-2xl bg-warning-light p-3 text-warning">
-            เวอร์ชันนี้เป็นต้นแบบส่วนหน้า (Frontend Prototype) ใช้ข้อมูลจำลองทั้งหมด ยังไม่เชื่อมต่อเครื่องรับแก้ว ระบบสมาชิก
-            หรือร้านค้าจริง
+            ตรวจสอบผลการบันทึกคะแนนในประวัติก่อนออกจากระบบ
           </p>
         </div>
       ),
@@ -171,7 +159,7 @@ export default function Profile() {
         </nav>
 
         <Button variant="danger" icon={LogOut} className="w-full" onClick={() => setConfirmExit(true)}>
-          ออกจากโหมดทดลอง
+          ออกจากระบบ
         </Button>
       </div>
 
@@ -182,15 +170,15 @@ export default function Profile() {
       <Modal
         open={confirmExit}
         onClose={() => setConfirmExit(false)}
-        title="ออกจากโหมดทดลอง?"
-        description="ข้อมูลที่ทดลองทำไว้จะถูกรีเซ็ตกลับเป็นข้อมูลตัวอย่างเริ่มต้น"
+        title="ออกจากระบบ?"
+        description="ประวัติจะยังอยู่ในบัญชี รายการที่ค้างอยู่จะส่งอีกครั้งเมื่อกลับเข้าใช้บัญชีเดิมบนอุปกรณ์นี้"
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmExit(false)} data-autofocus>
               อยู่ต่อ
             </Button>
-            <Button variant="primary" onClick={exitDemo}>
-              ออกจากโหมดทดลอง
+            <Button variant="primary" onClick={logout}>
+              ออกจากระบบ
             </Button>
           </>
         }

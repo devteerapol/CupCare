@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CircleCheck, ChevronRight, Crown, Info } from 'lucide-react';
 import Modal from './Modal';
-import { MEMBER_TIERS } from '../utils/memberTier';
+
 import { formatPoints } from '../utils/points';
 
 export default function TierCard({ tierInfo, earnedPoints }) {
@@ -61,9 +61,9 @@ export default function TierCard({ tierInfo, earnedPoints }) {
         description="คิดจากคะแนนที่ได้รับทั้งหมด (เงื่อนไขตัวอย่าง)"
       >
         <ul className="space-y-2.5">
-          {MEMBER_TIERS.map((tier, index) => {
+          {tierInfo.tiers.map((tier, index) => {
             const isCurrent = tier.id === current.id;
-            const nextTier = MEMBER_TIERS[index + 1];
+            const nextTier = tierInfo.tiers[index + 1];
             return (
               <li
                 key={tier.id}

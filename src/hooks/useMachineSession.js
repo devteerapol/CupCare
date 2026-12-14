@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { POINTS_PER_CUP } from '../utils/points';
+import { DEMO, request, clientId } from '../lib/api';
 
 // สถานะของรายการใช้งานเครื่อง 1 ครั้ง
 // waiting -> (verifying) -> verified -> (receiving) -> received
@@ -16,32 +16,21 @@ export const SESSION_STATUS = {
 const SIMULATED_DELAY = 900;
 const SIMULATED_MACHINE_ID = 'CC-M01';
 
-function randomCode(length) {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('');
-}
-
 function createSession() {
-  return { id: `MS-${randomCode(10)}`, token: randomCode(8) };
+  return DEMO ? {id:clientId('MS'),token:clientId('D').slice(-8)} : {token:''};
 }
 
-/**
- * รายการใช้งานเครื่องรับแก้ว 1 ครั้ง: เครื่องสแกน QR Code บนโทรศัพท์ -> ยืนยันตัวตน -> รับแก้ว -> บันทึกคะแนน
- *
- * มี 2 ทางที่สถานะจะเปลี่ยน:
- * 1. เครื่องจริง (ESP32): Server แจ้งผ่าน socket.io (machine:session) — Server บันทึกคะแนนเอง แอปแค่แสดงผล
- * 2. แผงทดสอบ (simulateScan / simulateReceive): จำลองในเบราว์เซอร์และบันทึกผ่านคิว (recordCupReturn)
- *
- * @param {{ onReceived?: (outcome: { duplicate: boolean, queued?: boolean, record, remote: boolean }) => void }} options
- */
 export function useMachineSession({ onReceived } = {}) {
-  const { user, recordCupReturn, onMachineEvent } = useApp();
-  const [session, setSession] = useState(createSession);
+  const { user, policy, recordCupReturn, onMachineEvent } = useApp();
+  const storageKey='cupcare-qr:'+user.id;
+  const [session, setSession]=useState(()=>{
+    try{return !DEMO && sessionStorage.getItem(storageKey)?{token:sessionStorage.getItem(storageKey)}:createSession()}
+    catch{return createSession()}
+  });
   const [status, setStatus] = useState(SESSION_STATUS.WAITING);
   const [result, setResult] = useState(null);
   // เครื่องที่สแกน QR ของรายการนี้ (simulated = มาจากแผงทดสอบ)
-  const [machine, setMachine] = useState({ id: SIMULATED_MACHINE_ID, name: null, simulated: true });
+  const [machine, setMachine] = useState({ id: SIMULATED_MACHINE_ID, name: null, simulated: DEMO });
 
   // ref ใช้ตรวจสถานะแบบ synchronous เพื่อกันการกดปุ่มซ้ำก่อน React re-render
   const statusRef = useRef(status);
@@ -62,20 +51,23 @@ export function useMachineSession({ onReceived } = {}) {
   };
 
   const startNewSession = useCallback(() => {
+    try{sessionStorage.removeItem(storageKey)}catch{}
     const next = createSession();
     sessionRef.current = next;
     setSession(next);
     setResult(null);
-    setMachine({ id: SIMULATED_MACHINE_ID, name: null, simulated: true });
+    setMachine({ id: SIMULATED_MACHINE_ID, name: null, simulated: DEMO });
     changeStatus(SESSION_STATUS.WAITING);
-  }, []);
+  }, [storageKey]);
 
   // ---------- เครื่องจริง (ESP32 ผ่าน Server) ----------
-  useEffect(
-    () =>
-      onMachineEvent((event) => {
+  useEffect(()=>{
+    if(DEMO)return;
+    let active=true;
+    let inflight=false;
+    function receive(event){
         // สนใจเฉพาะเหตุการณ์ของ QR ที่แสดงอยู่ตอนนี้
-        if (event.token !== sessionRef.current.token) return;
+        if (!active || event.token !== sessionRef.current.token) return;
         const current = statusRef.current;
 
         if (event.status === 'verified' && (current === SESSION_STATUS.WAITING || current === SESSION_STATUS.VERIFYING)) {
@@ -86,20 +78,37 @@ export function useMachineSession({ onReceived } = {}) {
           const record = {
             sessionId: event.sessionId,
             quantity: event.quantity,
-            pointsEarned: event.pointsEarned ?? event.quantity * POINTS_PER_CUP,
+            pointsEarned: event.pointsEarned ?? event.quantity * policy.pointsPerCup,
             machineId: event.machineId,
           };
           setMachine({ id: event.machineId, name: event.machineName, simulated: false });
           setResult(record);
           changeStatus(SESSION_STATUS.RECEIVED);
           onReceivedRef.current?.({ duplicate: false, record, remote: true });
-        } else if (event.status === 'cancelled' && current !== SESSION_STATUS.RECEIVED) {
+        } else if ((event.status === 'cancelled'||event.status==='expired') && current !== SESSION_STATUS.RECEIVED) {
           // เครื่องยกเลิก (หมดเวลาไม่มีแก้ว) -> ออก QR ใหม่ให้พร้อมใช้ต่อ
           startNewSession();
         }
-      }),
-    [onMachineEvent, startNewSession],
-  );
+    }
+    async function reconcile(){
+      if(inflight||statusRef.current===SESSION_STATUS.RECEIVED)return;
+      inflight=true;
+      try{
+        if(!session.token){
+          const next=await request('/api/member/qr',{method:'POST',body:{}});
+          if(!active || next.userId!==user.id)return;
+          try{sessionStorage.setItem(storageKey,next.token)}catch{}
+          sessionRef.current=next;
+          setSession(next);
+        }else receive(await request('/api/member/qr?token='+encodeURIComponent(session.token)));
+      }catch{/* Retry on reconnect and while this page is visible. */}
+      finally{inflight=false}
+    }
+    const off=onMachineEvent(e=>e.status==='refresh'?reconcile():receive(e));
+    reconcile();
+    const timer=setInterval(()=>{if(!document.hidden)reconcile()},15000);
+    return ()=>{active=false;off();clearInterval(timer)};
+  },[onMachineEvent,session,startNewSession,storageKey,user.id,policy.pointsPerCup]);
 
   // ---------- แผงทดสอบ (จำลองในเบราว์เซอร์) ----------
   // ขั้นตอนที่ "กำลังดำเนินการ" ขับเคลื่อนด้วย effect ตามสถานะ
@@ -126,7 +135,7 @@ export function useMachineSession({ onReceived } = {}) {
   }, [status, recordCupReturn, session.id]);
 
   // ข้อมูลใน QR: อ้างอิงสมาชิก + token ของรายการนี้ (ไม่มีข้อมูลส่วนบุคคลอื่น)
-  const qrValue = `CUPCARE:v1:${user.id}:${session.token}`;
+  const qrValue = session.token ? (DEMO?'DEMO':'CUPCARE')+`:v1:${user.id}:${session.token}` : '';
 
   /** จำลอง: เครื่องสแกน QR Code บนโทรศัพท์และยืนยันตัวตนสำเร็จ */
   const simulateScan = useCallback(() => {
@@ -155,7 +164,7 @@ export function useMachineSession({ onReceived } = {}) {
     status,
     session,
     qrValue,
-    refCode: `${session.token.slice(0, 4)}-${session.token.slice(4)}`,
+    refCode: !session.token ? "—" : `${session.token.slice(0, 4)}-${session.token.slice(4)}`,
     machineId: machine.id,
     machineName: machine.name,
     simulated: machine.simulated,

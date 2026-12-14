@@ -3,31 +3,34 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, QrCode, Sparkles, UserRound } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import Logo from '../components/Logo';
-import DemoBadge from '../components/DemoBadge';
+import {request,fetchState,clientId} from '../lib/api';
 import Button from '../components/Button';
 import DecorBackground from '../components/DecorBackground';
 
-export default function Login() {
+export default function Login({onLogin}) {
   const navigate = useNavigate();
   const toast = useToast();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const enterDemo = (message = 'เข้าสู่โหมดทดลองด้วยข้อมูลตัวอย่าง') => {
-    setPassword('');
-    navigate('/', { replace: true });
-    toast.success(message);
-  };
-
-  // ไม่มีการตรวจสอบบัญชีจริง ไม่เก็บและไม่ส่งรหัสผ่านไปที่ใด
-  const handleSubmit = (event) => {
+  const [register, toggle] = useState(false);
+  const [name,setName]=useState('');
+  const [busy,setBusy]=useState(false);
+  const handleSubmit=async event=>{
     event.preventDefault();
-    if (!identifier.trim() || !password) {
-      toast.error('กรุณากรอกเบอร์โทรศัพท์หรืออีเมล และรหัสผ่าน');
-      return;
-    }
-    enterDemo('เข้าสู่โหมดทดลองแล้ว (ยังไม่มีการตรวจสอบบัญชีจริง)');
+    if(busy)return;
+    setBusy(true);
+    try{
+      const body={email:identifier.trim(),password,...(register?{name:name.trim()}:{})};
+      await request('/api/member/login',{method:'POST',body});
+      try{localStorage.setItem('cupcare-account',clientId('IN'))}catch{}
+      const data=await fetchState();
+      navigate('/',{replace:true});
+      onLogin(data);
+    }catch(err){
+      toast.error(err.body?.error || 'เข้าสู่ระบบไม่ได้ กรุณาตรวจการเชื่อมต่อและคุกกี้');
+    }finally{setBusy(false)}
   };
 
   const inputClass =
@@ -37,7 +40,7 @@ export default function Login() {
     <main className="stagger mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1rem)] sm:px-6">
       <DecorBackground />
       <div className="flex justify-end">
-        <DemoBadge />
+        
       </div>
 
       <div className="mt-6 flex flex-col items-center text-center">
@@ -49,22 +52,23 @@ export default function Login() {
       </div>
 
       <section className="glass relative mt-8 overflow-hidden rounded-[2rem] p-5 sm:p-6">
-        <h1 className="text-gradient font-display text-2xl font-semibold">เข้าสู่ระบบ</h1>
-        <p className="mt-1 text-sm text-muted">หน้าตัวอย่างแนวคิดการเข้าสู่ระบบ ยังไม่มีระบบสมาชิกจริง</p>
+        <h1 className="text-gradient font-display text-2xl font-semibold">{register?'สมัครสมาชิก':'เข้าสู่ระบบ'}</h1>
+        <p className="mt-1 text-sm text-muted">ใช้บัญชี CupCare ของคุณเพื่อสะสมแต้มและดูประวัติ</p>
 
-        <form className="mt-5 space-y-4" onSubmit={handleSubmit} noValidate>
+        <form className="mt-5 space-y-4" onSubmit={handleSubmit} >
+          {register&&<label className="block text-sm">ชื่อที่แสดง<input className={inputClass} value={name} onChange={e=>setName(e.target.value)} required maxLength={60}/></label>}
           <div>
             <label htmlFor="identifier" className="mb-1.5 block text-sm font-medium">
-              เบอร์โทรศัพท์หรืออีเมล
+              อีเมล
             </label>
             <div className="relative">
               <UserRound className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden="true" />
               <input
                 id="identifier"
-                type="text"
+                type="email" required
                 inputMode="email"
-                autoComplete="off"
-                placeholder="08X-XXX-XXXX"
+                autoComplete="email"
+                placeholder="you@example.com"
                 value={identifier}
                 onChange={(event) => setIdentifier(event.target.value)}
                 className={inputClass}
@@ -81,8 +85,8 @@ export default function Login() {
               <input
                 id="password"
                 type={showPassword ? 'text' : 'password'}
-                autoComplete="off"
-                placeholder="รหัสผ่าน"
+                autoComplete={register?'new-password':'current-password'} minLength={10} required
+                placeholder="รหัสผ่านอย่างน้อย 10 ตัวอักษร"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 className={`${inputClass} pr-12`}
@@ -99,8 +103,8 @@ export default function Login() {
             </div>
           </div>
 
-          <Button type="submit" className="w-full">
-            เข้าสู่ระบบ
+          <Button type="submit" className="w-full" loading={busy}>
+            {register ? "สมัครสมาชิก" : "เข้าสู่ระบบ"}
           </Button>
         </form>
 
@@ -110,8 +114,8 @@ export default function Login() {
           <span className="h-px flex-1 bg-line" />
         </div>
 
-        <Button variant="soft" icon={Sparkles} className="w-full" onClick={() => enterDemo()}>
-          ทดลองใช้งานด้วยข้อมูลตัวอย่าง
+        <Button variant="soft" icon={Sparkles} className="w-full" disabled={busy} onClick={()=>toggle(!register)}>
+          {register?'มีบัญชีแล้ว เข้าสู่ระบบ':'สมัครสมาชิกใหม่'}
         </Button>
 
         <div className="mt-5 flex gap-3 rounded-2xl bg-linear-to-r from-emerald-50 to-lime-50 p-3 ring-1 ring-emerald-100">
@@ -126,7 +130,7 @@ export default function Login() {
       </section>
 
       <p className="mt-auto pt-6 text-center text-xs leading-relaxed text-muted">
-        ต้นแบบ (Prototype) — ไม่มีการบันทึกรหัสผ่านหรือส่งข้อมูลออกจากเบราว์เซอร์
+        หากใช้เครื่องร่วมกับผู้อื่น กรุณาออกจากระบบทุกครั้ง
       </p>
     </main>
   );

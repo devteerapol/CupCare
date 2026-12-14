@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-// ตอนพัฒนา (npm run dev) ส่งต่อ /api และ /socket.io ไปที่ server.js (พอร์ต 3000)
+// Development proxy to cupdash (Rust).
 const BACKEND = process.env.BACKEND_URL || 'http://localhost:3000';
 
 export default defineConfig({
@@ -10,7 +10,6 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': BACKEND,
-      '/socket.io': { target: BACKEND, ws: true },
     },
   },
 });
