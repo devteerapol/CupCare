@@ -1,4 +1,4 @@
-// เงื่อนไขตัวอย่าง: แลกแก้วสำเร็จ 1 ใบ ได้ 1 คะแนน (ปรับได้ที่นี่ที่เดียว)
+// เฉพาะโหมดทดลอง ข้อมูลจริงใช้ policy จาก Rust
 export const POINTS_PER_CUP = 1;
 
 export function summarizePoints(transactions) {
@@ -15,13 +15,6 @@ export function formatPoints(value) {
   return value.toLocaleString('th-TH');
 }
 
-export function nextId(prefix, items) {
-  const max = items.reduce((highest, item) => {
-    const n = Number(item.id.split('-').pop());
-    return Number.isFinite(n) && n > highest ? n : highest;
-  }, 0);
-  return `${prefix}-${String(max + 1).padStart(3, '0')}`;
-}
 
 /**
  * สร้างรายการคะแนนเข้า/ออกจากประวัติแลกแก้วและประวัติใช้คะแนน (เรียงล่าสุดก่อน)

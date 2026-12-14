@@ -1,0 +1,22 @@
+﻿From,To,Note
+GPIO25,STEP,10k to 0L
+GPIO18,DIR,10k to 0L
+GPIO21,U2 SDA,3.3V I2C
+GPIO22,U2 SCL,3.3V I2C
+3V3,U2 VDD,100nF to 0L
+0L,U2 VSS + A0 + A1 + A2,0x20
+3V3,U2 RESET,via 10k
+U2 GPA1,Q3 drain,10k to 3V3 / source to 0L / LOW=open limit or disconnected
+U2 GPA2,Q4 drain,10k to 3V3 / source to 0L / LOW=closed limit or disconnected
+LS1 NC,Q3 gate,2.2k to +5L / COM to 0L
+LS2 NC,Q4 gate,2.2k to +5L / COM to 0L
+U2 GPA4,ENBL,4.7k pull-up 3V3 / active low
+U2 GPA5,FAULT,10k to 3V3 active low
+3V3,RESET + SLEEP + M0,3A260 verify pinout
+0L,M1 + M2 + logic GND,half step
+F4 switched 24V,VMOT,C1 100uF 50V positive
+0G,power GND,C1 negative / common reference with 0L
+A1,M2 A,black
+A2,M2 C,green
+B1,M2 B,red
+B2,M2 D,blue

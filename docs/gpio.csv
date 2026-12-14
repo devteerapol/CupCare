@@ -1,0 +1,16 @@
+GPIO,Macro,Direction,Connection,Note,Group
+16,SCANNER_RX_PIN,IN,QR · TX → RX2,UART2 • 9600 / 8N1,FW
+17,SCANNER_TX_PIN,OUT,QR · RX ← TX2,UART2 • ข้าม TX กับ RX,FW
+27,CUP_SENSOR_PIN,IN,B1 · นับ / เต็ม,Active LOW • ตรวจช่วงบัง,FW
+26,BUTTON_DONE_PIN,IN,DONE · จบรายการ,NO → GND • INPUT_PULLUP,FW
+5,LED_OK_PIN,OUT,LED1 · บนบอร์ด,SS • Active LOW • ไม่พ่วงโหลด,FW
+4,LED_ERROR_PIN,OUT,LED · แจ้งข้อผิดพลาด,ผ่าน R 1 kΩ → LED แดง → GND,FW
+19,TRAY_PUL_PIN,OUT,CL57T · PUL,MISO • ผ่าน Q1 ไป PUL−,DRV
+23,TRAY_DIR_PIN,OUT,CL57T · DIR,MOSI • ผ่าน Q2 ไป DIR−,DRV
+34,TRAY_INDEX_PIN,IN,INDEX · ตำแหน่งช่อง,ดึงขึ้นภายนอก • ตรวจขอบ,DRV
+36,TRAY_HOME_PIN,IN,HOME · จุดอ้างอิง,VP • ดึงขึ้นภายนอก • อ่านวน,DRV
+13,RING_DATA_PIN,OUT,WS2812 · DIN,ผ่าน 74AHCT125 ที่ 5 V,OPT
+14,HMI_TX_PIN,OUT,HMI · RX ← TX1,UART1 • กำหนดขาเอง,OPT
+35,HMI_RX_PIN,IN,HMI · TX → RX1,UART1 • แปลงเป็น 3.3 V,OPT
+21,BUS_SDA_PIN,BUS,I²C · SDA,MCP23017,OPT
+22,BUS_SCL_PIN,BUS,I²C · SCL,ดึงขึ้นเฉพาะ 3.3 V,OPT

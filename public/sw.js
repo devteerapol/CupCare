@@ -2,16 +2,20 @@
 // - หน้าเว็บ (HTML): ดึงจากเน็ตก่อน ถ้าไม่ได้ใช้ฉบับที่แคชไว้ (network-first)
 // - ไฟล์ใน /assets/ (มี hash ในชื่อ) และฟอนต์: ใช้แคชก่อน (cache-first)
 // - /api และ /socket.io: ไม่แคชเด็ดขาด (ข้อมูลสดเท่านั้น — ตอนออฟไลน์แอปใช้คิวใน localStorage แทน)
-const CACHE = 'cupcare-shell-v1';
+const CACHE = 'cupcare-shell-v2';
 const SHELL = ['/', '/favicon.svg'];
 
+// เก็บไฟล์ JS/CSS ที่หน้าแรกใช้ไว้ตั้งแต่ติดตั้ง — เปิดเว็บครั้งแรกแล้วเน็ตหลุด ก็ยังเปิดซ้ำได้
+async function precache() {
+  const cache = await caches.open(CACHE);
+  await cache.addAll(SHELL);
+  const html = await (await cache.match('/')).text();
+  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+  await cache.addAll([...new Set(assets)]);
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

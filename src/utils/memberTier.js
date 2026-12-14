@@ -32,14 +32,15 @@ export const MEMBER_TIERS = [
  * @returns {{ current, next, progress: number, pointsToNext: number }}
  *   progress เป็น 0–1 ภายในช่วงของระดับปัจจุบัน (ระดับสูงสุด = 1)
  */
-export function getMemberTier(earnedPoints) {
-  const index = MEMBER_TIERS.findLastIndex((tier) => earnedPoints >= tier.minPoints);
-  const current = MEMBER_TIERS[Math.max(index, 0)];
-  const next = MEMBER_TIERS[index + 1] ?? null;
-  if (!next) return { current, next: null, progress: 1, pointsToNext: 0 };
+export function getMemberTier(earnedPoints,policy) {
+  const tiers=MEMBER_TIERS.map(t=>({...t,minPoints:policy?.[t.id]??t.minPoints}));
+  const index = tiers.findLastIndex((tier) => earnedPoints >= tier.minPoints);
+  const current = tiers[Math.max(index, 0)];
+  const next = tiers[index + 1] ?? null;
+  if (!next) return { tiers, current, next: null, progress: 1, pointsToNext: 0 };
   const span = next.minPoints - current.minPoints;
   return {
-    current,
+    tiers, current,
     next,
     progress: Math.min(1, (earnedPoints - current.minPoints) / span),
     pointsToNext: next.minPoints - earnedPoints,

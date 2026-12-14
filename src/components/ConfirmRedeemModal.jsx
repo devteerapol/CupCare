@@ -5,8 +5,6 @@ import Button from './Button';
 import RewardIllustration from './RewardIllustration';
 import { formatPoints } from '../utils/points';
 
-// หน่วงเวลาเล็กน้อยเพื่อจำลองการประมวลผล และแสดงสถานะกำลังดำเนินการ
-const SIMULATED_DELAY = 700;
 
 export default function ConfirmRedeemModal({ reward, points, onConfirm, onCancel }) {
   const [submitting, setSubmitting] = useState(false);
@@ -22,7 +20,7 @@ export default function ConfirmRedeemModal({ reward, points, onConfirm, onCancel
     if (lockRef.current) return;
     lockRef.current = true;
     setSubmitting(true);
-    setTimeout(() => onConfirm(reward), SIMULATED_DELAY);
+    onConfirm(reward);
   };
 
   return (
@@ -70,7 +68,7 @@ export default function ConfirmRedeemModal({ reward, points, onConfirm, onCancel
 
       <p className="mt-4 flex gap-2 text-xs leading-relaxed text-muted">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        เป็นการใช้คะแนนแบบจำลองในโหมดทดลองเท่านั้น ไม่มีการออกคูปองหรือสิทธิ์ใช้งานจริง
+        ระบบจะตรวจยอดและยืนยันรายการก่อนตัดคะแนนจริง
       </p>
     </Modal>
   );

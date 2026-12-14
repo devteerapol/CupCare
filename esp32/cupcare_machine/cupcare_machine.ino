@@ -19,6 +19,8 @@
 #error "คัดลอก config.example.h เป็น config.h แล้วแก้ค่าก่อน compile"
 #endif
 
+#include "pin_plan.h"
+
 #define MAX_PENDING 30
 
 enum class State { Idle, Collecting };
@@ -40,7 +42,9 @@ uint32_t lastRetryMs = 0;
 
 // ---------- ไฟ / เสียง ----------
 void setPin(int pin, bool on) {
-  if (pin >= 0) digitalWrite(pin, on ? HIGH : LOW);
+  if (pin < 0) return;
+  if (pin == LED_OK_PIN && cupcare_pins::okActiveLow) on = !on;
+  digitalWrite(pin, on ? HIGH : LOW);
 }
 
 void beep(int times, int ms = 80) {
@@ -257,7 +261,7 @@ void setup() {
   for (int pin : {LED_OK_PIN, LED_ERROR_PIN, BUZZER_PIN}) {
     if (pin >= 0) {
       pinMode(pin, OUTPUT);
-      digitalWrite(pin, LOW);
+      setPin(pin, false);
     }
   }
   if (BUTTON_DONE_PIN >= 0) pinMode(BUTTON_DONE_PIN, INPUT_PULLUP);

@@ -37,7 +37,9 @@ export default function Rewards() {
   const confirm = (reward) => {
     const result = redeemReward(reward.id);
     setSelected(null);
-    if (result.ok) {
+    if(result.queued)toast.info('รอระบบยืนยันการใช้คะแนน');
+    else if(result.reason==='storage')toast.error('บันทึกคิวไม่ได้ กรุณาตรวจพื้นที่เก็บข้อมูล');
+    else if (result.ok) {
       setCelebrations((count) => count + 1);
       toast.success(
         `ใช้คะแนนสำเร็จ (จำลอง): ${reward.name}` + (result.queued ? ' — ออฟไลน์อยู่ จะบันทึกขึ้นระบบเมื่อกลับมาออนไลน์' : ''),
@@ -83,7 +85,7 @@ export default function Rewards() {
 
       <p className="mt-5 flex gap-2 text-xs leading-relaxed text-muted">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        รายการทั้งหมดเป็นสิทธิประโยชน์ตัวอย่าง การใช้คะแนนเป็นการจำลองเท่านั้น ยังไม่เชื่อมต่อร้านค้าหรือระบบสิทธิประโยชน์จริง
+        การใช้คะแนนจะสมบูรณ์เมื่อระบบยืนยันแล้วเท่านั้น ยังไม่เชื่อมระบบจ่ายคูปองของร้านค้า
       </p>
 
       {celebrations > 0 && <Confetti key={celebrations} />}

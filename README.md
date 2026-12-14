@@ -1,20 +1,20 @@
 # CupCare — Mobile Web Application
 
 เว็บแอปสำหรับผู้ใช้เครื่องรับแก้วพลาสติกอัตโนมัติ (ส่วนที่ 3 ของโครงงาน)
-เก็บข้อมูลใน **PostgreSQL** ผ่าน `server.js` (Express 5 + socket.io) อัปเดตทุกเครื่องแบบ Real-time และรองรับ **เน็ตหลุด** (Offline Queue + Auto-Sync)
-ยังไม่เชื่อมต่อเครื่องรับแก้วจริงและระบบสมาชิกจริง — ขั้นตอนฝั่งเครื่องยังจำลองด้วยปุ่มในแผงทดสอบ
+Backend คือ **cupdash** (Rust, repo แยก) เก็บข้อมูลใน PostgreSQL อัปเดตแบบ Real-time (SSE) และรองรับ **เน็ตหลุด**:
+แสดงข้อมูลล่าสุดที่เก็บไว้ในเครื่อง และมือถือสร้าง QR สำหรับเครื่องรับแก้วได้เองโดยไม่ต้องใช้เน็ต
 
-วิธีขึ้นเซิร์ฟเวอร์จริง (Proxmox LXC + Cloudflare Tunnel + pm2) ดูที่ **[DEPLOY.md](DEPLOY.md)**
+วิธีขึ้นระบบจริง (Cloudflare Pages + cupdash บน Proxmox + Cloudflare Tunnel) ดูที่ **[DEPLOY.md](DEPLOY.md)**
 
 ## การติดตั้งและรัน
 
-ต้องมี Node.js 22+ และ PostgreSQL (ตั้งค่าใน `.env` — คัดลอกจาก `.env.example`)
+ต้องมี Node.js 22+ และ cupdash ที่รันอยู่ (ค่าเริ่มต้น `http://localhost:3000` — เปลี่ยนด้วย `BACKEND_URL`)
 
 ```bash
 npm install       # ติดตั้ง dependencies
-npm start         # รัน Backend (server.js) -> http://localhost:3000 (สร้างตารางให้อัตโนมัติ)
-npm run dev       # อีกหน้าต่าง: รัน Vite โหมดพัฒนา -> http://localhost:5173 (ส่ง /api และ /socket.io ไปพอร์ต 3000)
-npm run build     # build หน้าเว็บ (dist/) — server.js เสิร์ฟ dist/ และ API ในพอร์ตเดียว
+npm run dev       # Vite โหมดพัฒนา -> http://localhost:5173 (ส่ง /api ไปที่ cupdash)
+npm run build     # build หน้าเว็บ (dist/) สำหรับ Cloudflare Pages
+npm test          # ทดสอบการสร้าง QR ให้ตรงกับ cupdash
 ```
 
 ทดสอบบนมือถือในวงแลนเดียวกัน: `npm run dev -- --host` แล้วเปิด IP ที่แสดงบนมือถือ

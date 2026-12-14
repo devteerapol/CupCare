@@ -1,6 +1,8 @@
 import { CloudOff, RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
+const lastSyncFormat = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 /**
  * แถบสถานะการเชื่อมต่อ (ลอยเหนือเมนูด้านล่าง) — แสดงเฉพาะเมื่อมีเรื่องที่ผู้ใช้ควรรู้:
  * - ออฟไลน์: ข้อมูลใหม่เก็บไว้ในเครื่อง จะส่งขึ้นระบบอัตโนมัติเมื่อกลับมาออนไลน์
@@ -8,7 +10,7 @@ import { useApp } from '../context/AppContext';
  */
 export default function SyncStatus() {
   const { syncStatus, sync } = useApp();
-  const { connection, pendingCount, syncing } = syncStatus;
+  const { connection, pendingCount, syncing, lastSyncedAt } = syncStatus;
 
   const offline = connection === 'offline';
   if (!offline && pendingCount === 0) return null;
@@ -30,8 +32,8 @@ export default function SyncStatus() {
           <RefreshCw className={`size-4 shrink-0 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
         )}
         <span>
-          {offline ? 'ออฟไลน์' : 'กำลังซิงค์'}
-          {pendingCount > 0 ? ` · รอส่งขึ้นระบบ ${pendingCount} รายการ` : ' · ข้อมูลใหม่จะเก็บไว้ในเครื่องก่อน'}
+          {offline ? `ออฟไลน์ · ข้อมูลเมื่อ ${lastSyncFormat.format(lastSyncedAt)}` : 'กำลังซิงค์'}
+          {pendingCount > 0 ? ` · รอส่งขึ้นระบบ ${pendingCount} รายการ` : offline ? '' : ' · ข้อมูลใหม่จะเก็บไว้ในเครื่องก่อน'}
         </span>
       </button>
     </div>

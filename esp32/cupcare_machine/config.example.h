@@ -9,7 +9,7 @@
 // ใช้ IP ในวง LAN ของ LXC 100 (ไม่ผ่าน Cloudflare) -> ใช้งานได้แม้เน็ตซิมหลุด
 #define SERVER_URL "http://192.168.0.140:3000"
 
-// ได้จากคำสั่ง  node scripts/machine-key.js CC-M01 "ชื่อเครื่อง"  บน LXC 100
+// ได้จากคำสั่ง  cupdash machine-key CC-M01 "ชื่อเครื่อง"  บน LXC Debian
 #define MACHINE_ID "CC-M01"
 #define MACHINE_KEY "paste-machine-key-here"
 
@@ -25,9 +25,12 @@
 
 // อุปกรณ์เสริม: ใส่ -1 ถ้าไม่มี
 #define BUTTON_DONE_PIN 26 // ปุ่ม "เสร็จสิ้น" (ต่อลง GND)
-#define LED_OK_PIN 2       // ไฟเขียว / ไฟบนบอร์ด
+#define LED_OK_PIN 5       // IOXESP32+ V2 LED1 ติดเมื่อ LOW ไม่ต่อโหลดเพิ่ม
 #define LED_ERROR_PIN 4    // ไฟแดง
 #define BUZZER_PIN -1      // buzzer แบบ active
+
+// GPIO จาน, ตาชั่ง, แผ่นเลื่อนและส่วนขยาย จองใน pin_plan.h เท่านั้น
+// ดู docs/wiring.html ก่อนต่อสาย ไม่เปิดระบบขับเคลื่อนอัตโนมัติ
 
 // ---------- เวลา (มิลลิวินาที) ----------
 #define CUP_DEBOUNCE_MS 400          // แก้ว 1 ใบต้องห่างกันอย่างน้อยเท่านี้ (กันนับซ้ำ)

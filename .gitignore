@@ -6,3 +6,4 @@ CLAUDE.md
 
 .env
 esp32/**/config.h
+setup-debian.sh

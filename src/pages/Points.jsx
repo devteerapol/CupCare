@@ -3,11 +3,11 @@ import { ChevronRight, ClipboardList, CupSoda, Gift, Info, Sparkles, Star } from
 import { useApp } from '../context/AppContext';
 import Header from '../components/Header';
 import TierCard from '../components/TierCard';
-import { POINTS_PER_CUP, formatPoints } from '../utils/points';
+import { formatPoints } from '../utils/points';
 import { useCountUp } from '../hooks/useCountUp';
 
 export default function Points() {
-  const { points, pointSummary, memberTier } = useApp();
+  const { points, policy, pointSummary, memberTier } = useApp();
   const shownPoints = useCountUp(points);
 
   // คะแนนคงเหลือแสดงตัวใหญ่ด้านบนแล้ว จึงสรุปเฉพาะคะแนนเข้า/ออก
@@ -81,7 +81,7 @@ export default function Points() {
               <p className="text-sm text-muted">เมื่อเครื่องสแกน QR และรับแก้วแล้ว</p>
             </div>
             <p className="shrink-0 text-right font-display text-2xl font-semibold text-primary">
-              +{POINTS_PER_CUP}
+              +{policy.pointsPerCup}
               <span className="block text-xs text-muted">คะแนน / ใบ</span>
             </p>
           </div>
