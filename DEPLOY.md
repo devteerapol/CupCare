@@ -57,6 +57,17 @@ journalctl -u cupdash -f
 
 ทุกครั้งที่ push ขึ้น branch ที่ตั้งเป็น Production Cloudflare จะ build และ deploy ใหม่ให้เอง
 
+## 3b. หรือใช้ Vercel แทน Cloudflare Pages
+
+`vercel.json` ตั้งไว้แล้ว: `/api/*` ส่งต่อไปที่ `https://api.starxsystems.com` และเส้นทางอื่นของแอปได้ `index.html`
+(Vercel ไม่ใช้ `functions/` กับ `_redirects` — สองอย่างนั้นสำหรับ Cloudflare)
+
+1. Vercel > Add New > Project > Import repo `CupCare` (Framework: Vite)
+2. Production Branch ต้องเป็น branch ที่มี `vercel.json` (Settings > Git)
+3. ทดสอบ: `https://<โปรเจกต์>.vercel.app/api/health` ต้องได้ `{"db":"up","ok":true}`
+
+ถ้าเปลี่ยนโดเมนของ API ให้แก้ `destination` ใน `vercel.json` แล้ว push
+
 ## 4. หลังขึ้นระบบ
 
 - ออก key ให้เครื่องรับแก้ว (ใน CT 100): `cupdash machine-key CC-M01 "ชื่อ/ตำแหน่งเครื่อง"` แล้วใส่ค่าที่ได้ในบอร์ด ESP32
